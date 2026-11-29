@@ -1460,7 +1460,7 @@ nav[data-dsh-buddy-nav-cell='true'] { margin-top: 34px; }
 .ah-team-name-input { width: 9em; max-width: 100%; padding: 3px 8px; font: inherit; font-weight: 600; color: var(--dsw-alias-text-primary); background: var(--dsw-alias-bg-base, transparent); border: 1px solid var(--dsw-alias-separator); border-radius: 6px; }
 .ah-team-name-input:focus-visible { outline: 2px solid var(--dsw-alias-accent); outline-offset: 1px; }
 .ah-team-tpl, .ah-team-estimate { font-size: 12px; color: var(--dsw-alias-text-secondary); }
-.ah-team-fit, .ah-team-brief, .ah-team-removed { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.ah-team-fit, .ah-team-reason, .ah-team-brief, .ah-team-removed { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .ah-team-removed { display: flex; align-items: center; gap: 8px; color: var(--dsw-alias-text-secondary); }
 .ah-team-kv { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 13px; }
 .ah-team-kv-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -1647,6 +1647,8 @@ nav[data-dsh-buddy-nav-cell='true'] { margin-top: 34px; }
 /* 「来源」与「起因」两行（起因是提问的版本才有）：与修订记录里来源一行同一种小字。 */
 .ah-agr-origin { display: grid; gap: 2px; }
 .ah-agr-src { margin: 0; font-size: 12px; color: var(--dsw-alias-text-secondary); overflow-wrap: anywhere; }
+/* W1：约定卡上的「归属」一行（这件事放进哪个项目），与「来源」一行同样的小字。 */
+.ah-agr-project { margin: 0; font-size: 12px; color: var(--dsw-alias-text-secondary); overflow-wrap: anywhere; }
 .ah-job-fallback { flex-basis: 100%; }
 
 /* P74i：交付卡、三轮不过卡、回执。颜色、字号、间距沿用插件现有样式变量。 */

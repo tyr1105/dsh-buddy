@@ -1,4 +1,5 @@
 /** 工具共用入口：先验证参数与身份，再检查等级；即使直接调用 handler 也不会绕过权限。 */
+import { ownsSession } from '../scheduler/lanes.js';
 import { z } from 'zod';
 import type { HubContext } from '../engine/context.js';
 import { parseInput } from '../engine/validation.js';
@@ -9,6 +10,7 @@ import { newId } from '../util/ids.js';
 import { toolJsonSchema } from './json-schema.js';
 import { HUB_EVENT_SCOPES } from '../api/event-scopes.js';
 import { isReadonlySkillTurn } from '../skill/keys.js';
+import { isPickTurn } from '../team/pick-key.js';
 import { recordCentralToolOk, type CentralToolKind } from '../commit/claim-evidence.js';
 import { recordOwnerTurnFromTool } from '../job/owner-turns.js';
 /**
@@ -31,7 +33,8 @@ export function getToolBot(ctx: HubContext, input: ToolContext): Bot {
     const bot = ctx.store.table('bots').get(toolCtx.botId);
     if (!bot)
         throw new Error('botId：机器人不存在');
-    if (bot.sessionId !== toolCtx.sessionId)
+    // W1b：总管第二条线用备用会话，也是这位员工的会话。
+    if (!ownsSession(bot, toolCtx.sessionId))
         throw new Error('sessionId：不属于这个机器人');
     if (toolCtx.wakeId) {
         const wake = ctx.store.table('wakes').get(toolCtx.wakeId);
@@ -88,6 +91,9 @@ export function defineTool<T>(name: string, description: string, schema: z.ZodTy
                 // P75r5c（H2）：学习回合同样只读（变体是复盘，或事项键是技能类的键）。
                 if (isReadonlySkillTurn(wake) && reflectionWrites.includes(name))
                     throw new Error('反思回合只读；其他事项留到下一回合');
+                // W11：挑人回合只做挑人这一件事，其他写操作留到主人下一次交代。
+                if (isPickTurn(wake) && reflectionWrites.includes(name) && !(name === 'hub_team_propose' && (args as { mode?: string }).mode === 'initial'))
+                    throw new Error('这一回合只挑初始团队：调用 hub_team_propose，mode 写 initial；其他事项留到主人交代时再做');
                 const result = await run(ctx, toolCtx, args);
                 // P85：本回合里办成了事的中心工具记一笔，交账时的完成声明核对据此放行对应的说法（不影响工具结果）。
                 if (result.ok && wake) {

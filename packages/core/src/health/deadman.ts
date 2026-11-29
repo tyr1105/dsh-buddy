@@ -9,6 +9,7 @@ import { buildSnapshot, evaluateGates } from '../scheduler/gates.js';
 import { nextLocalTime } from '../util/time.js';
 import { retryCarry } from '../scheduler/retry.js';
 import { parseSkillKey } from '../skill/keys.js';
+import { isPickTurn } from '../team/pick-key.js';
 import { raiseAlert } from './alerts.js';
 
 /** 选最早的下一次思考或紧急变化再加宽限，形成掉线检测截止点。 */
@@ -21,7 +22,7 @@ export function computeExpectedBy(bot: Pick<Bot, 'nextThinkAt'>, earliestUrgentP
 function postponedUntil(ctx: HubContext, bot: Bot, now: number): number | null {
   const entry = ctx.store.table('queue').list(q => q.botId === bot.id)[0];
   if (entry) {
-    const gate = evaluateGates(entry, buildSnapshot(ctx, bot.id, now, entry.jobId, entry.subjectKey), now, ctx.settings);
+    const gate = evaluateGates(entry, buildSnapshot(ctx, bot.id, now, entry.jobId, entry.subjectKey, entry.topicId), now, ctx.settings);
     if (!gate.pass && !gate.drop) return Math.max(gate.until ?? now + ctx.settings.tickMs, now);
   }
   const last = ctx.store.log('appraisals').recent(1, row => row.botId === bot.id && row.at <= now)[0];
@@ -65,7 +66,7 @@ export function checkDeadman(ctx: HubContext, now: number): Candidate[] {
     // 证据第一项放原唤醒单的编号：原回合真正投递过时，这个重试不另占当天名额（quota/usage.ts 的 selfWorkUsageToday）。
     // 没有原唤醒单（没有回合卡住，只是该动没动）时不带，照旧按常规规则算。技能类唤醒单也不带：技能类回合的补排由技能记录负责（R2）。
     const original = orphan ? open.find(w => w.status === 'delivering' && now - w.startedAt > ctx.settings.c02.deliveryTimeoutMs) : undefined;
-    const carried = original !== undefined && parseSkillKey(original.subjectKey ?? null) === null;
+    const carried = original !== undefined && parseSkillKey(original.subjectKey ?? null) === null && !isPickTurn(original);
     result.push(buildCandidate(ctx, { botId: bot.id, kind: 'retry', score: ctx.settings.c02.deadmanRetryScore,
       summary: `${bot.name} 超过应思考时刻，检查是否掉线`, ownerSummary: '超过约定时间没有响应，重新唤醒',
       evidence: carried ? [original!.id, alert.id] : [alert.id], subjectKey: `deadman:${bot.id}`, now,

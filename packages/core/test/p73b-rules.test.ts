@@ -30,7 +30,7 @@ describe('三问文字', () => {
     expect(TEAM_QUESTIONS[2].options.map(item => item.value)).toEqual(['decisions', 'each_done', 'each_step']);
     expect(TEAM_QUESTIONS.map(item => item.suggested)).toEqual([null, null, 'decisions']);
     expect(TEAM_QUESTIONS.map(item => item.note)).toEqual([
-      '第 1 问，共 3 问。也可以直接在输入框里写。', '第 2 问，共 3 问', '第 3 问，共 3 问。答完我就给出推荐。',
+      '第 1 问，共 3 问。也可以直接用一句话说说你的项目，总管挑人时会看。', '第 2 问，共 3 问', '第 3 问，共 3 问。答完我就给出推荐。',
     ]);
   });
 
@@ -54,10 +54,10 @@ describe('ackText：已记下固定句', () => {
   });
 
   test('第一问打字未命中：句子带原话；超过 30 字截断加省略号', () => {
-    expect(ackText(1, { value: 'mixed', fallback: true, typedText: '随便' })).toBe('已记下：你的原话「随便」，按以上都有处理。');
+    expect(ackText(1, { value: 'mixed', fallback: true, typedText: '随便' })).toBe('已记下：你说的是「随便」，看不出偏哪一类，先按三类都有来安排。');
     const long = '字'.repeat(40);
     const text = ackText(1, { value: 'mixed', fallback: true, typedText: long });
-    expect(text).toBe(`已记下：你的原话「${'字'.repeat(30)}…」，按以上都有处理。`);
+    expect(text).toBe(`已记下：你说的是「${'字'.repeat(30)}…」，看不出偏哪一类，先按三类都有来安排。`);
     expect(text).not.toContain('字'.repeat(31));
   });
 });
