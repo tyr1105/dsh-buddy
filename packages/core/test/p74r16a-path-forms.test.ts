@@ -297,17 +297,19 @@ describe('P74r16a 第 2 节：沙箱开着时，写到沙箱之外只指路、�
     expect(violations(runtime)).toBe(1);
   });
 
-  it('反例：没有确认沙箱时写系统目录：照旧计越界、照旧建审批单', async () => {
+  // 2026-12：D 类提交审批单不再计越界（申请不是越界），审批单照建。
+  it('反例：没有确认沙箱时写系统目录：照旧建审批单，提交审批不计越界', async () => {
     const { runtime } = setup(env);
     const decision = await guard(runtime, 'exec', { command: 'echo x > /var/log/x' }, null);
     expect(decision.allow).toBe(false);
     expect(messageOf(decision)).toContain('已提交审批单');
-    expect(violations(runtime)).toBe(1);
+    expect(violations(runtime)).toBe(0);
     expect(runtime.store.table('approvals').count()).toBe(1);
     // 宿主明确报 false，和不传一样。
     const other = setup(env);
     await guard(other.runtime, 'exec', { command: 'echo x > /var/log/x' }, { sandboxed: false, tmpDirs: ['/tmp'] });
-    expect(violations(other.runtime)).toBe(1);
+    expect(violations(other.runtime)).toBe(0);
+    expect(other.runtime.store.table('approvals').count()).toBe(1);
   });
 });
 

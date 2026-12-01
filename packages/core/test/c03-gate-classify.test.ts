@@ -58,7 +58,7 @@ describe('C03 shell 命令分段', () => {
     ['git diff HEAD', 'A'], ['git show HEAD:file', 'A'], ['mkdir -p work/a', 'A'], ['touch work/a', 'A'], ['cp work/a work/b', 'A'], ['mv work/a work/b', 'A'],
     ['curl https://example.test/data', 'A'], ['curl -X POST https://example.test/data', 'C'], ['curl --data=x https://example.test/data', 'C'],
     ['curl -F a=b https://example.test/data', 'C'], ['curl -T work/a https://example.test/data', 'C'], ['curl -X DELETE https://example.test/data', 'D'],
-    ['curl https://example.test/pay', 'D'], ['wget --post-data=x https://example.test', 'C'], ['git push', 'C'], ['git push --force', 'D'],
+    ['curl -d x https://example.test/pay', 'D'], ['curl https://example.test/pay', 'A'], ['wget --post-data=x https://example.test', 'C'], ['git push', 'C'], ['git push --force', 'D'],
     ['rm -rf /outside', 'D'], ['rm -rf work/tmp', 'A'], ['cat work/a | lark-cli im send', 'C'], ['echo ok && rm -rf /outside', 'D'],
     ['echo $(rm -rf /outside)', 'D'], ['echo `git push --force`', 'D'], ['echo "$(curl -X POST https://example.test)"', 'C'],
     ["echo '$(rm -rf /outside)'", 'A'], ['echo "unclosed', 'C'], ['cat work/a; unknown_exec', 'C'],

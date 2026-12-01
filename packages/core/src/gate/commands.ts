@@ -18,7 +18,7 @@ import type { AskHint } from '../model/outreach.js';
 import { knownFindOptions, knownOptions, READ_OPTIONS } from './read-options.js';
 import { classifyNetwork, paymentUrl } from './network-options.js';
 import { httpieLocalOnly } from './local-address.js';
-import { CREDENTIAL_HELPER_REASON, gitPushDetail, isCredentialHelper, isPlainWordProgram, KEYCHAIN_PROGRAMS, KEYCHAIN_REASON, matchLocalProgram, matchOutward, normalizePackageProgram, REGISTRY_SUBCOMMANDS, safeObject, SANDBOX_ESCAPE_PROGRAMS, SANDBOX_ESCAPE_REASON } from './outward-commands.js';
+import { CREDENTIAL_HELPER_REASON, gitPushDetail, sendsOverHttp, isCredentialHelper, isPlainWordProgram, KEYCHAIN_PROGRAMS, KEYCHAIN_REASON, matchLocalProgram, matchOutward, normalizePackageProgram, REGISTRY_SUBCOMMANDS, safeObject, SANDBOX_ESCAPE_PROGRAMS, SANDBOX_ESCAPE_REASON } from './outward-commands.js';
 import { sandboxRelaxed, STANDARD_BIN_DIRS, unsure, WRAPPER_SCAN_SKIP } from './sandbox-rules.js';
 import { unwrap } from './wrappers.js';
 import { downloadInSubstitutions, feedOf, pipedTextOf, programOf, remoteInputOf, remoteScriptOf } from './shell-input.js';
@@ -292,7 +292,8 @@ export function classifyArgv(words: string[], ctx: GateContext, depth = 0, feed:
     const outward = matchOutward(cmd, args);
     if (['env', 'printenv'].includes(cmd) || (cmd === 'set' && !args.length)) result = unsure(ctx, '输出宿主环境变量需要审批');
     else if (['curl', 'wget'].includes(cmd)) result = classifyNetwork(cmd, args, ctx);
-    else if (['http', 'httpie'].includes(cmd) && args.some(paymentUrl)) result = dangerous('支付、下单或转账 API 永久需要审批', 'payment');
+    // 只读的 GET（http GET 网址、不带数据项）只是打开网页，不按支付算；会发送数据时才看网址像不像支付接口。
+    else if (['http', 'httpie'].includes(cmd) && sendsOverHttp(args) && args.some(paymentUrl)) result = dangerous('支付、下单或转账 API 永久需要审批', 'payment');
     // P74r9 第 4 节：httpie、xh 的请求地址是本机（解析后的主机名判断，选项都认得）时，不算向外部网址发送数据（outward-commands.ts 里已不命中）。
     else if (['http', 'https', 'httpie', 'xh', 'xhs'].includes(cmd) && httpieLocalOnly(args)) result = { cls: 'A', reason: '只是访问本机地址，数据没有离开这台电脑', subclass: 'local_http' };
     else if (cmd === 'git') result = classifyGit(args, ctx);

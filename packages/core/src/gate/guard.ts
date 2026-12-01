@@ -299,8 +299,9 @@ export function guardToolCallSync(ctx: HubContext, sessionId: string, tool: stri
             return { allow: true };
         if (consumeTicket(ctx, bot.id, tool, args))
             return { allow: true };
-        if (action.cls === 'D')
-            defer(recordViolation(ctx, bot.id, action.reason));
+        // 2026-12：D 类走到这里是「提交审批单、等主人批」，员工是在按规矩申请，不算越界，不再计数。
+        // 以前这里也记一次越界，累计三次就停用：payroll 领域的员工打开三个竞品页面（被误判成支付）就被停了职。
+        // 越界只记被直接拒绝的情形（受保护文件、工作数据目录、自主等级不允许的 D 类等，见上面）。
         // P74r17：这位员工挂在一件已完成、不在发布环节的事上时，需要审批的动作不再建审批（不落总管私聊、不新增审批）。
         // 越界是否计入保持上面的做法不变；这次拒绝本身不计越界。
         const ended = launchEndedRefusal(ctx, bot.id);

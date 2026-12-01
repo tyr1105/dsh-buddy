@@ -336,9 +336,12 @@ describe('P69 总控裁定第 2 条：下载放行', () => {
     }
   });
 
-  it('支付类地址和 DELETE 仍是 D，下载也一样', () => {
-    expect(classifyCommand('curl -o work/a https://example.com/api/payments', sandboxed).cls).toBe('D');
-    expect(classifyCommand('wget https://example.com/checkout', sandboxed).cls).toBe('D');
+  // 2026-12：只是把支付类网址的页面下载回来看不算付款，不再判 D；带了数据发出去的仍是 D。
+  it('往支付类地址发送数据和 DELETE 仍是 D；只下载页面不是', () => {
+    expect(classifyCommand('curl -d a=1 -o work/a https://example.com/api/payments', sandboxed).cls).toBe('D');
+    expect(classifyCommand('wget --post-data=x https://example.com/checkout', sandboxed).cls).toBe('D');
+    expect(classifyCommand('curl -o work/a https://example.com/api/payments', sandboxed).cls).not.toBe('D');
+    expect(classifyCommand('wget https://gusto.com/product/payroll', sandboxed).cls).not.toBe('D');
     expect(classifyCommand('curl -X DELETE https://example.com/a', sandboxed).cls).toBe('D');
   });
 
