@@ -27,7 +27,7 @@ describe('复核后：总管唤醒包的岗位名称与发布口径', () => {
     const packet = await lockedAndAwake(fix);
     expect(packet).toContain('林舟（工程师，执行，在办 0 件）');
     expect(packet).toContain('评审甲（评审员，评审，在办 0 件）');
-    expect(packet).toContain('「这件事由某某（岗位名称）执行，某某在交付前核对。理由：……」；某某没有岗位名称就不写括号');
+    expect(packet).toContain('reply 里顺口说一句谁做、谁在交付前看一遍');
     expect(packet).not.toContain('列进 pending（待你定）');
     expect(packet).toContain('你能给出一个具体可行的发布方式，就直接写进 launch');
     expect(packet).toContain('在 scopeOut（这次不做）里写一条「对外发布：你没有说发布到哪里，这次不含发布；需要时告诉我发布到哪里、用什么方式」');
