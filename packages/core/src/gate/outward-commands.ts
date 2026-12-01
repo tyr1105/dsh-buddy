@@ -69,7 +69,7 @@ const containerPublishes = (args: readonly string[]): boolean => {
  * httpie、xh：只有明明白白写了 GET、后面又没带要发送的数据项，才算只读。
  * 没写方法的不算：这类工具只要带了数据项或从管道读到内容，就会自己改用 POST，静态看不出来。
  */
-const sendsOverHttp = (args: readonly string[]): boolean => {
+export const sendsOverHttp = (args: readonly string[]): boolean => {
   const words = operands(args);
   const explicitGet = /^get$/i.test(words[0] ?? '') && words.length > 1;
   // 数据项的三种写法：key=value、key:=json、key@file；key==value 是查询参数，不算发送数据。

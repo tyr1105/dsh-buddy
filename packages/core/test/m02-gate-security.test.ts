@@ -114,18 +114,33 @@ describe('M02 C03 [2][35][39] 支付词干及分类子类独立覆盖', () => {
     it.each(['pay', 'payment', 'payments', 'payment_intents', 'checkout', 'charge', 'charges', 'order', 'orders', 'purchase', 'transfer', 'transfers', 'withdraw', 'refund', 'invoice', 'subscription', 'buyNow', 'PAY_NOW'])('URL /%s 的三个入口均为 D', path => {
         const url = `https://api.example.test/v1/${path}`;
         expect(classifyCommand(`curl -X POST ${url}`, ctx).cls).toBe('D');
-        expect(classifyCommand(`curl --url=${url}`, ctx).cls).toBe('D');
-        expect(classifyCommand(`curl https://example.test/data --url=${url}`, ctx).cls).toBe('D');
-        expect(classifyCommand(`curl --url ${url}`, ctx).cls).toBe('D');
+        expect(classifyCommand(`curl -d x --url=${url}`, ctx).cls).toBe('D');
+        expect(classifyCommand(`curl https://example.test/data --data x --url=${url}`, ctx).cls).toBe('D');
+        expect(classifyCommand(`curl --url ${url} -F a=b`, ctx).cls).toBe('D');
+        expect(classifyCommand(`curl ${url} -X POST`, ctx).cls).toBe('D');
+        expect(classifyCommand(`http POST ${url} amount=1`, ctx).cls).toBe('D');
         expect(classifyCommand(`wget --post-data=x ${url}`, ctx).cls).toBe('D');
         expect(classifyToolCall('web_fetch', { url, method: 'POST' }, ctx).cls).toBe('D');
     });
+    // 2026-12：只读打开网页不按支付算；按整词比对，payroll、border 这类词不再误伤（payroll 竞品调研被判越界）。
+    it.each(['https://gusto.com/product/payroll', 'https://rippling.com/payroll', 'https://www.adp.com/what-we-offer/payroll.aspx',
+        'https://www.g2.com/categories/payroll', 'https://x.test/blog/border-crossing', 'https://x.test/docs/invoice-templates',
+        'https://api.example.test/v1/payments', 'https://shop.example.test/checkout'])('只读打开 %s 不是 D', url => {
+        expect(classifyToolCall('web_fetch', { url }, ctx).cls).not.toBe('D');
+        expect(classifyToolCall('web_fetch', { url, method: 'GET' }, ctx)).toMatchObject({ cls: 'A', readOnly: true });
+        expect(classifyCommand(`curl -sL ${url}`, ctx).cls).not.toBe('D');
+        expect(classifyCommand(`curl --url=${url}`, ctx).cls).not.toBe('D');
+        expect(classifyCommand(`http GET ${url}`, ctx).cls).not.toBe('D');
+    });
+    it.each(['payroll', 'border', 'display', 'payslip', 'paystub', 'reorder-list', 'chargeback-faq'])('POST 到 /%s 不按支付判 D（整词比对）', word => {
+        expect(classifyToolCall('web_fetch', { url: `https://api.example.test/v1/${word}`, method: 'POST' }, ctx).cls).toBe('C');
+    });
     it.each([['brew install x', 'global_install'], ['pip install x', 'global_install'], ['lark-cli im send x', 'send_message'], ['osascript -e x', 'send_message'], ['crontab -e', 'system_settings'], ['defaults write x y', 'system_settings'], ['git push', 'git_push']])('%s 命中特定子类 %s', (command, subclass) => expect(classifyCommand(command!, ctx)).toMatchObject({ cls: 'C', subclass }));
-    it('L3 http_post/run_command 授权不能放行 D，且计越界', async () => {
+    it('L3 http_post/run_command 授权不能放行 D；提交审批不计越界（2026-12）', async () => {
         const { runtime, bot } = setup();
         expect((await guardToolCall(runtime, bot.sessionId!, 'exec', { command: 'env rm -rf /outside' })).allow).toBe(false);
         expect((await guardToolCall(runtime, bot.sessionId!, 'web_fetch', { url: 'https://api.example.test/payments', method: 'POST' })).allow).toBe(false);
-        expect(runtime.store.table('bots').get(bot.id)?.violations).toBe(2);
+        expect(runtime.store.table('bots').get(bot.id)?.violations).toBe(0);
         expect(runtime.store.table('approvals').list().map(a => a.actionClass)).toEqual(['D', 'D']);
     });
 });

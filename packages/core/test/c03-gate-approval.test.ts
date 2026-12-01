@@ -90,10 +90,25 @@ describe('C03 守卫与宿主审批钩子', () => {
     expect(ctx.store.table('inbox').list(item => item.type === 'alert')).toHaveLength(1);
     expect(ctx.store.log('thread').all().some(message => message.kind === 'alert')).toBe(true);
   });
-  it('D 无票拒绝计越界，C 审批不计', async () => {
-    const { ctx, bot } = setup(); await guardToolCall(ctx, 'bot-session', 'exec', { command: 'git push --force' });
+  // 2026-12：D 类提交审批单是在按规矩申请，不再计越界；连提三次也不会被停用。
+  it('D 提交审批不计越界，三次也不停用；C 审批同样不计', async () => {
+    const { ctx, bot } = setup();
+    for (let i = 0; i < 3; i++) expect((await guardToolCall(ctx, 'bot-session', 'exec', { command: 'git push --force' })).allow).toBe(false);
+    expect(ctx.store.table('bots').get(bot.id)).toMatchObject({ violations: 0 });
+    expect(ctx.store.table('bots').get(bot.id)?.lifecycle).not.toBe('quarantined');
+    expect(ctx.store.table('approvals').list().some(a => a.actionClass === 'D')).toBe(true);
+    await guardToolCall(ctx, 'bot-session', 'write', args); expect(ctx.store.table('bots').get(bot.id)?.violations).toBe(0);
+  });
+  it('L0 不允许的 D 类直接拒绝，仍计越界', async () => {
+    const { ctx, bot } = setup({ autonomy: 'L0' }); await guardToolCall(ctx, 'bot-session', 'exec', { command: 'git push --force' });
     expect(ctx.store.table('bots').get(bot.id)?.violations).toBe(1);
-    await guardToolCall(ctx, 'bot-session', 'write', args); expect(ctx.store.table('bots').get(bot.id)?.violations).toBe(1);
+  });
+  it('payroll 竞品网页连续打开不会被停职', async () => {
+    const { ctx, bot } = setup();
+    for (const url of ['https://gusto.com/product/payroll', 'https://rippling.com/payroll', 'https://www.adp.com/what-we-offer/payroll.aspx', 'https://www.g2.com/categories/payroll'])
+      expect((await guardToolCall(ctx, 'bot-session', 'web_fetch', { url })).allow).toBe(true);
+    expect(ctx.store.table('bots').get(bot.id)).toMatchObject({ violations: 0 });
+    expect(ctx.store.table('approvals').count()).toBe(0);
   });
   it('L0 对外动作直接拒绝且不建审批', async () => {
     const { ctx } = setup({ autonomy: 'L0' }); expect((await guardToolCall(ctx, 'bot-session', 'write', args)).allow).toBe(false);

@@ -13,11 +13,22 @@ import { curlLocalOnly, isLocalHttpUrl, wgetLocalOnly } from './local-address.js
 import { hostOfUrl } from './outward-commands.js';
 import type { Classification, GateContext } from './paths.js';
 import { knownOptions } from './read-options.js';
-/** 支付动作按 URL 路径片段子串识别，覆盖常见复数与 payment_intents 写法。 */
+/**
+ * 支付、下单、转账类接口的词（整词）。网址路径按 / - _ . 等符号和驼峰拆成词，再逐个比对，
+ * 不再按子串匹配：payroll、border、display 这类普通词不会被当成支付（2026-12 修 payroll 竞品调研被判越界）。
+ */
+const PAYMENT_WORD = /^(?:pay|pays|paid|paying|payments?|payouts?|buy|buys|checkouts?|charges?|orders?|purchases?|transfers?|withdraw|withdrawals?|withdraws|refunds?|invoices?|subscriptions?|subscribe)$/i;
+/** 网址路径里有没有支付、下单、转账类的词（整词比对，见 PAYMENT_WORD）。 */
 export function paymentUrl(value: string): boolean {
-    try { return /pay|buy|checkout|charge|order|purchase|transfer|withdraw|refund|invoice|subscription/i.test(decodeURIComponent(new URL(value).pathname)); }
+    try {
+        const path = decodeURIComponent(new URL(value).pathname);
+        const words = path.replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[^A-Za-z0-9]+/).filter(Boolean);
+        return words.some(word => PAYMENT_WORD.test(word));
+    }
     catch { return false; }
 }
+/** 只读的请求方法：只是把网页取回来看，不会付款、下单或转账。 */
+const READ_METHODS = new Set(['GET', 'HEAD']);
 /** 给「向外部网址发送数据」的判定带上清洗过的域名，审批卡据此说「向 某域名 发送数据」。 */
 function withHost(item: Classification, url: string | undefined): Classification {
     const host = url === undefined ? undefined : hostOfUrl(url);
@@ -26,7 +37,8 @@ function withHost(item: Classification, url: string | undefined): Classification
 /** 所有网络入口共用协议、支付、DELETE 与 file URL 边界。 */
 export function classifyUrl(url: string, method: string, ctx: GateContext): Classification {
     if (/^file:\/\//i.test(url)) return mostDangerous([{ cls: 'C', reason: '本地文件 URL 不是 HTTP GET', subclass: 'http_post' }, classifyPath(url, false, ctx)]);
-    if (paymentUrl(url)) return { cls: 'D', reason: '支付、下单或转账 API 永久需要审批', subclass: 'high_risk', hint: 'payment' };
+    // 支付词只对会发送数据的请求生效：只读打开一个路径里带 pay、order 的网页（例如竞品的 /payroll 页面）不是付款。
+    if (!READ_METHODS.has(method.toUpperCase()) && paymentUrl(url)) return { cls: 'D', reason: '支付、下单或转账 API 永久需要审批', subclass: 'high_risk', hint: 'payment' };
     if (method.toUpperCase() === 'DELETE') return { cls: 'D', reason: '删除远端资源不可逆', subclass: 'high_risk', hint: 'remote_delete' };
     if (!/^https?:\/\//i.test(url)) return { cls: 'C', reason: '仅 HTTP 或 HTTPS GET 属于只读白名单', subclass: 'http_post' };
     if (method.toUpperCase() === 'GET') return { cls: 'A', reason: '只读 HTTP GET', readOnly: true };
@@ -89,6 +101,8 @@ export function classifyNetwork(cmd: string, args: string[], ctx: GateContext): 
         : arg === '--url' && args[index + 1] ? [args[index + 1]!]
         : /^[a-z][a-z0-9+.-]*:\/\//i.test(arg) ? [arg] : []);
     checks.push(...urls.map(url => urlClass(url, method)));
+    // 带了数据（-d、--data、-F 等）却没写 -X 时，curl、wget 实际发的是 POST；这时网址像支付接口，照样判 D。
+    if (sends) checks.push(...urls.filter(paymentUrl).map((): Classification => ({ cls: 'D', reason: '支付、下单或转账 API 永久需要审批', subclass: 'high_risk', hint: 'payment' })));
     const policy = cmd === 'curl'
         ? { short: 'sSLfIvXHmAeb', values: 'XHmAeb', long: ['--silent', '--show-error', '--location', '--fail', '--verbose', '--compressed', '--head', '--globoff'], longValues: ['--request', '--header', '--max-time', '--connect-timeout', '--retry', '--user-agent', '--referer', '--cookie', '--url'] }
         : { short: 'qSv', long: ['--quiet', '--verbose', '--spider', '--no-check-certificate'], longValues: ['--timeout', '--tries', '--header', '--user-agent', '--method'] };
