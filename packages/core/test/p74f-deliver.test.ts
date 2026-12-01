@@ -7,19 +7,26 @@ import { describe, expect, it } from 'vitest';
 import { createInboxItem } from '../src/outreach/inbox.js';
 import { delivered, deliveryCard, openItems, threadOf, tick, MINUTE, INTERNAL, type JobFix } from './p74f-fixtures.js';
 import { eventsOf, wakesOf } from './p74c-fixtures.js';
+import { jobCardView } from '../src/api/job-card-views.js';
 
 describe('3 核对通过之后由中心交付', () => {
-  it('主题一句话加交付卡、总管私聊一句、「待你处理」一条（一个按钮、无默认选项、不到期）；总管没有新唤醒', async () => {
+  it('主题里落交付卡（卡上只讲结果，不逐条报符合）、总管私聊一张交付汇报卡、「待你处理」一条（一个按钮、无默认选项、不到期）；总管没有新唤醒', async () => {
     const { fix, job } = await delivered();
     const topic = threadOf(fix.ctx, job.topicId);
-    const sentence = topic.find(row => row.from === fix.chief.id && row.kind === 'reply' && row.text.includes('已做完'));
-    expect(sentence?.text).toBe('会员定价页已做完，3 条「怎样算做完」全部符合，评审甲已逐条核对。请你验收。');
+    // 主题里不再另说一句「N 条全部符合」：结果那句话在交付卡上。
+    expect(topic.some(row => row.from === fix.chief.id && row.kind === 'reply' && row.text.includes('已做完'))).toBe(false);
     expect(deliveryCard(fix, job)).toMatchObject({ from: fix.chief.id, refId: `delivery:${job.id}#1`, text: '会员定价页　按约定第 1 版' });
-    expect(threadOf(fix.ctx, fix.chief.id).some(row => row.from === fix.chief.id && row.text === '会员定价页待你验收，内容在这件事的主题里。')).toBe(true);
+    const card = jobCardView(fix.ctx, `delivery:${job.id}#1`);
+    expect(card).toMatchObject({ kind: 'delivery', sentence: '会员定价页做完了，等你验收。', items: [] });
+    // 总管私聊：交付汇报卡，结果一句话、交付的文件、可以验收、能跳到主题。
+    const note = threadOf(fix.ctx, fix.chief.id).find(row => row.kind === 'job_card' && row.refId === `deliverynote:${job.id}#1`);
+    expect(note).toMatchObject({ from: fix.chief.id, text: '会员定价页做完了，等你验收。' });
+    expect(jobCardView(fix.ctx, note!.refId)).toMatchObject({ kind: 'delivery_note', sentence: '会员定价页做完了，等你验收。', accept: true, topicId: job.topicId, jobId: job.id, phase: 'awaiting' });
+    expect(threadOf(fix.ctx, fix.chief.id).some(row => row.text.includes('内容在这件事的主题里'))).toBe(false);
     const items = openItems(fix, job.id);
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ type: 'question', botId: fix.chief.id, subjectKey: `job:${job.id}:accept:1`, refId: job.id, topicId: job.topicId,
-      title: '会员定价页：待你验收', body: '3 条「怎样算做完」全部符合，已逐条核对。哪条不符合，在对话里写序号和问题。',
+      title: '会员定价页：待你验收', body: '做完了，等你验收。哪里不满意，在对话里写出来，能对上约定的第几条更好。',
       options: ['验收通过'], defaultOption: null, expiresAt: null, priority: 'P1' });
     expect(fix.ctx.store.table('jobs').get(job.id)).toMatchObject({ inboxId: items[0]!.id, state: 'awaiting_owner' });
     // 总管没有新的唤醒，也没有排队。
@@ -32,12 +39,12 @@ describe('3 核对通过之后由中心交付', () => {
     for (const row of [...topic, ...threadOf(fix.ctx, fix.chief.id)]) if (row.kind !== 'work') expect(row.text).not.toMatch(INTERNAL);
   });
 
-  it('总管自己核对时说「我已逐条核对」', async () => {
+  it('总管自己核对时，交付卡同样只讲结果', async () => {
     const { fix, job } = await delivered([], { reviewer: '总管' });
-    expect(threadOf(fix.ctx, job.topicId).some(row => row.text === '会员定价页已做完，3 条「怎样算做完」全部符合，我已逐条核对。请你验收。')).toBe(true);
+    expect(jobCardView(fix.ctx, `delivery:${job.id}#1`)).toMatchObject({ sentence: '会员定价页做完了，等你验收。', items: [] });
   });
 
-  it('交付时核对的条目：按时交付判符合；过了交付时间判不符，主题那句话写「第 1 条已过交付时间」', async () => {
+  it('交付时核对的条目：按时交付判符合；过了交付时间判不符，交付卡只列这一条并写「已过交付时间」', async () => {
     // 过期：核对通过之前，把交付时间改到过去（按时的例子是上一条测试）。
     const { fix, job } = await delivered([], { deliveryItems: [1] });
     // 事后再造一件过期的事：改交付时间并重新让巡检补齐，验证判定口径。
@@ -48,7 +55,9 @@ describe('3 核对通过之后由中心交付', () => {
     await tick(fix, MINUTE);
     const last = eventsOf(fix.ctx, job.id).filter(row => row.kind === 'delivered').at(-1)!;
     expect(last.data).toMatchObject({ deliveryChecks: [{ no: 1, ok: false, note: '已过交付时间' }] });
-    expect(threadOf(fix.ctx, job.topicId).some(row => row.text === '会员定价页已做完，2 条全部符合，第 1 条已过交付时间。请你验收。')).toBe(true);
+    const card = jobCardView(fix.ctx, `delivery:${job.id}#1`);
+    expect(card).toMatchObject({ sentence: '会员定价页做完了，等你验收。第 1 条过了约定的交付时间。' });
+    expect(card?.kind === 'delivery' ? card.items.map(item => [item.no, item.verdict.label, item.note]) : null).toEqual([[1, '不符', '已过交付时间']]);
   });
 });
 

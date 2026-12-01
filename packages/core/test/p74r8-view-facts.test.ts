@@ -143,14 +143,13 @@ describe('3 重新交付之后「待你处理」里的验收条目是新的', ()
     expect(theJob(fix).inboxId).toBe(fresh[0]!.id);
     const view = fix.hub.api.inbox().items.filter(row => row.jobEntry?.kind === 'accept');
     expect(view).toHaveLength(1);
-    expect(view[0]).toMatchObject({ id: fresh[0]!.id, jobEntry: { kind: 'accept', jobId: job.id }, body: expect.stringContaining('3 条「怎样算做完」全部符合') });
+    expect(view[0]).toMatchObject({ id: fresh[0]!.id, jobEntry: { kind: 'accept', jobId: job.id }, body: expect.stringContaining('做完了，等你验收') });
     expect(theJob(fix).delivery?.rev ?? 0).toBe(0);
   });
 
-  it('只删去一条、重排后重新交付：新条目的正文按新条数（4 条变 3 条），交付修订号加 1，累计多一条是重新交付算新的一次', async () => {
+  it('只删去一条、重排后重新交付：新条目是新的一条，交付修订号加 1，累计多一条是重新交付算新的一次', async () => {
     const { fix, job, agreementId } = await pendingAfterDelivery({ doneWhen: ['打开页面能看到今天的报价', '接口失败时有提示', '能导出表格'], removals: ['点刷新后数据更新'] }, true);
     const oldRow = acceptRows(fix, job.id)[0]!;
-    expect(oldRow.body).toContain('4 条');
     expect(await fix.hub.api.confirmAgreement({ agreementId, version: 2 })).toMatchObject({ ok: true });
     await flushJobHooks(fix.ctx);
     const rows = acceptRows(fix, job.id);
@@ -158,8 +157,7 @@ describe('3 重新交付之后「待你处理」里的验收条目是新的', ()
     const view = fix.hub.api.inbox().items.filter(row => row.jobEntry?.kind === 'accept');
     expect(view).toHaveLength(1);
     expect(view[0]!.id).not.toBe(oldRow.id);
-    expect(view[0]!.body).toContain('3 条「怎样算做完」全部符合');
-    expect(view[0]!.body).not.toContain('4 条');
+    expect(view[0]!.body).toContain('做完了，等你验收');
     expect(theJob(fix).delivery?.rev).toBe(1);
     expect(theJob(fix).inboxId).toBe(view[0]!.id);
   });

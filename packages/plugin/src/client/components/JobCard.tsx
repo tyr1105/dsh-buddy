@@ -19,10 +19,11 @@
  * 命令默认走 client/api.ts；测试可经 props.commands 注入假实现。
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { CommandResult, DeliveryCardView, EscalationCardView, JobCardView, ReceiptCardView } from '../../shared/views.js'
+import type { CommandResult, DeliveryCardView, DeliveryNoteView, EscalationCardView, JobCardView, ReceiptCardView } from '../../shared/views.js'
 import { JOB_TEXT, deliveryIsExpired, deliveryStateClass, initialEscalationChoice, type ShotReader } from '../logic/job.js'
 import { api } from '../api.js'
-import { EvidenceList, type ShotRef } from './EvidenceList.js'
+import { EvidenceList, FileChip, ShotThumb, defaultFileTextReader, type ShotRef } from './EvidenceList.js'
+import { useDeliverySummary, type SummaryReader } from '../logic/delivery-summary.js'
 import { isDrawableJobCard, type DrawableJobCardView } from '../../shared/job-card-kinds.js'
 import { RetroCard, SkillCheckCard } from './SkillCards.js'
 
@@ -41,7 +42,7 @@ const apiCommands: JobCommands = {
 }
 
 /** 卡片头：小标签（core 给的 head）、标题、右侧一行状态。写成普通函数，测试能直接检查标题。 */
-function jobCardHead(card: Exclude<Extract<DrawableJobCardView, { head: string }>, { kind: 'retro' | 'skill_check' }>, stateClass = ''): ReactNode {
+function jobCardHead(card: Exclude<Extract<DrawableJobCardView, { head: string }>, { kind: 'retro' | 'skill_check' | 'delivery_note' }>, stateClass = ''): ReactNode {
   return (
     <div className="ah-card-head ah-job-head">
       <span className="ah-card-type">{card.head}</span>
@@ -55,7 +56,7 @@ function jobCardHead(card: Exclude<Extract<DrawableJobCardView, { head: string }
 }
 
 /** 卡片视图自带的截图定位参数：两个字段任一为 null 就不请求（旧数据取不到编号）。 */
-function shotRefOf(card: DeliveryCardView | Extract<DrawableJobCardView, { items: unknown[] }>): ShotRef | null {
+function shotRefOf(card: { evidenceJobId: string | null; evidenceSubmissionId: string | null }): ShotRef | null {
   const jobId = card.evidenceJobId
   const submissionId = card.evidenceSubmissionId
   return jobId !== null && submissionId !== null ? { jobId, submissionId } : null
@@ -82,6 +83,97 @@ const OPENED_HINT_MS = 2000
  * （视图没刷新或刷新失败），恢复按钮可点，不显示错误——主人还能再试一次。
  */
 const SUBMIT_HOLD_MS = 10_000
+
+/**
+ * 交付的结果：一句话、交付文件的第一段（摘要）、交付的文件。交付卡和总管私聊的交付汇报共用。
+ * 交到主人手里的都已核对通过，所以这里只讲做出了什么，不逐条报「符合」。
+ */
+export function DeliveredResult(props: {
+  sentence: string
+  files: DeliveryCardView['items'][number]['evidence']
+  summaryFileId: string | null
+  shotRef: ShotRef | null
+  readSummary?: SummaryReader
+}): ReactNode {
+  const { shotRef } = props
+  const summaryRef = shotRef !== null && props.summaryFileId !== null ? { ...shotRef, evidenceId: props.summaryFileId } : null
+  const summary = useDeliverySummary(summaryRef, props.readSummary ?? defaultFileTextReader)
+  return (
+    <div className="ah-job-result">
+      <p className="ah-job-result-sentence">{props.sentence}</p>
+      {summary !== null ? <p className="ah-job-result-summary">{summary}</p> : null}
+      {props.files.length > 0 ? (
+        <div className="ah-ev-proof ah-job-result-files">
+          {props.files.map(file => file.kind === 'image'
+            ? <ShotThumb key={file.id} shotRef={shotRef} evidence={file} />
+            : shotRef !== null
+              ? <FileChip key={file.id} shotRef={shotRef} evidence={file} />
+              : <span key={file.id} className="ah-ev-file"><span className="ah-ev-tag">文件</span>{file.label}</span>)}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** 交付卡和交付汇报共用的「验收通过」：防重复点，成功后保持「正在记下…」直到卡片状态变化，10 秒兜底恢复。 */
+function useAccept(card: { jobId: string; stage: number; revision?: number; stateKey: string }, commands: JobCommands) {
+  const [accepting, setAccepting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const heldStateRef = useRef<string | null>(null)
+  useEffect(() => () => { if (holdTimer.current !== null) clearTimeout(holdTimer.current) }, [])
+  useEffect(() => {
+    if (heldStateRef.current !== null && card.stateKey !== heldStateRef.current) {
+      if (holdTimer.current !== null) { clearTimeout(holdTimer.current); holdTimer.current = null }
+      heldStateRef.current = null
+      setAccepting(false)
+    }
+  }, [card.stateKey])
+  const accept = (): void => {
+    if (accepting) return
+    setAccepting(true)
+    setError(null)
+    void commands.accept({ jobId: card.jobId, stage: card.stage, ...(card.revision === undefined ? {} : { revision: card.revision }) })
+      .then(result => {
+        if (!result.ok) { setAccepting(false); setError(result.error); return }
+        heldStateRef.current = card.stateKey
+        try {
+          holdTimer.current = setTimeout(() => { holdTimer.current = null; heldStateRef.current = null; setAccepting(false) }, SUBMIT_HOLD_MS)
+        } catch { setAccepting(false) }
+      })
+      .catch((caught: unknown) => { setAccepting(false); setError(caught instanceof Error ? caught.message : String(caught)) })
+  }
+  return { accepting, error, accept }
+}
+
+/**
+ * 总管私聊里的交付汇报：结果一句话、摘要、交付的文件，加「验收通过」和「看交付卡」（跳到这件事的主题，定位到交付卡）。
+ * 没有接线跳转时不显示「看交付卡」。
+ */
+export function DeliveryNoteCard(props: { card: DeliveryNoteView; commands?: JobCommands; onOpenDeliveryCard?: (topicId: string, jobId: string) => void; readSummary?: SummaryReader }): ReactNode {
+  const { card } = props
+  const commands = props.commands ?? apiCommands
+  const { accepting, error, accept } = useAccept({ jobId: card.jobId, stage: card.stage, revision: card.revision, stateKey: card.phase }, commands)
+  const expired = deliveryIsExpired(card.phase)
+  return (
+    <div className={`ah-card ah-card-agreement ah-card-job ah-card-delivery-note${expired ? ' is-void' : ''}`} data-job-card="delivery_note" data-job-id={card.jobId}>
+      <DeliveredResult sentence={card.sentence} files={card.files} summaryFileId={card.summaryFileId} shotRef={shotRefOf(card)} readSummary={props.readSummary} />
+      {card.accept || props.onOpenDeliveryCard !== undefined ? (
+        <div className="ah-job-actions">
+          {card.accept ? (
+            <button type="button" className="ah-btn ah-btn-primary" disabled={accepting} onClick={accept}>
+              {accepting ? JOB_TEXT.deliveryAccepting : JOB_TEXT.deliveryAccept}
+            </button>
+          ) : null}
+          {props.onOpenDeliveryCard !== undefined ? (
+            <button type="button" className="ah-btn" onClick={() => props.onOpenDeliveryCard!(card.topicId, card.jobId)}>{JOB_TEXT.deliveryOpenCard}</button>
+          ) : null}
+        </div>
+      ) : null}
+      {error !== null ? <p className="ah-card-error" role="alert">{error}</p> : null}
+    </div>
+  )
+}
 
 /** 交付卡（P74i，设计稿场景 D）。导出是为了测试与预览能单独渲染这一种卡。 */
 export function DeliveryCard(props: { card: DeliveryCardView; commands?: JobCommands }): ReactNode {
@@ -118,7 +210,6 @@ export function DeliveryCard(props: { card: DeliveryCardView; commands?: JobComm
   const expired = deliveryIsExpired(card.phase)
   // 只读（已完成）：收起为一行「N 条全部符合，你已验收。」加「展开证据」。
   const doneReadonly = card.phase === 'accepted' && card.doneHint !== null
-  const [expanded, setExpanded] = useState(false)
 
   /**
    * 点「验收通过」：按钮置灰防重复点并显示「正在记下…」。
@@ -171,28 +262,18 @@ export function DeliveryCard(props: { card: DeliveryCardView; commands?: JobComm
 
   const shotRef = shotRefOf(card)
 
-  // 已完成的卡收起为一行结论加「展开证据」；其余（待你验收、未通过、失效）整张画出。
-  if (doneReadonly && !expanded) {
-    return (
-      <div className={`ah-card ah-card-agreement ah-card-job${expired ? ' is-void' : ''}`} data-job-card="delivery">
-        {jobCardHead(card, deliveryStateClass(card.phase))}
-        <p className="ah-job-done-hint">{card.doneHint}</p>
-        <button type="button" className="ah-btn ah-btn-ghost" onClick={() => setExpanded(true)}>{JOB_TEXT.deliveryExpand}</button>
-      </div>
-    )
-  }
-
+  // 交到主人手里的都已核对通过：卡上只讲做出了什么（一句话、摘要、交付的文件）；
+  // 条目只列需要主人知道的（已过交付时间的、主人自己判不符的），没有就不列。旧数据没有 sentence、files 时退回旧画法（逐条清单）。
+  const legacy = card.sentence === undefined
   return (
-    <div className={`ah-card ah-card-agreement ah-card-job${expired ? ' is-void' : ''}`} data-job-card="delivery">
+    <div className={`ah-card ah-card-agreement ah-card-job${expired ? ' is-void' : ''}`} data-job-card="delivery" data-job-id={card.jobId}>
       {jobCardHead(card, deliveryStateClass(card.phase))}
-      {doneReadonly ? (
+      {legacy ? null : (
+        <DeliveredResult sentence={card.sentence!} files={card.files ?? []} summaryFileId={card.summaryFileId ?? null} shotRef={shotRef} />
+      )}
+      {doneReadonly && !legacy ? null : (
         <>
-          <EvidenceList items={card.items} shotRef={shotRef} />
-          <button type="button" className="ah-btn ah-btn-ghost" onClick={() => setExpanded(false)}>{JOB_TEXT.deliveryCollapse}</button>
-        </>
-      ) : (
-        <>
-          <EvidenceList items={card.items} shotRef={shotRef} />
+          {card.items.length > 0 ? <EvidenceList items={card.items} shotRef={shotRef} /> : null}
           {card.returnedHint !== null ? <p className="ah-job-returned">{card.returnedHint}</p> : null}
           {/* 已失效（约定已更新、已重新交付、这件事已停止）的卡只读，没有任何按钮。 */}
           {!expired ? (
@@ -417,6 +498,8 @@ export function JobCard(props: {
   shotRef?: ShotRef | null
   readShot?: ShotReader
   commands?: JobCommands
+  /** 交付汇报上的「看交付卡」。 */
+  onOpenDeliveryCard?: (topicId: string, jobId: string) => void
 }): ReactNode {
   const { card } = props
   // 不在白名单内的种类（核心以后新增、界面还没画的）一律不画，也不抛错。
@@ -444,6 +527,7 @@ export function JobCard(props: {
     )
   }
   if (card.kind === 'delivery') return <DeliveryCard card={card} commands={props.commands} />
+  if (card.kind === 'delivery_note') return <DeliveryNoteCard card={card} commands={props.commands} onOpenDeliveryCard={props.onOpenDeliveryCard} />
   if (card.kind === 'escalation') return <EscalationCard card={card} commands={props.commands} />
   return <ReceiptCard card={card} />
 }

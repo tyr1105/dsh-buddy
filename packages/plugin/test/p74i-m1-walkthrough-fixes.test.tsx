@@ -159,7 +159,7 @@ describe('提交中的状态（P74i-m1，走查 D-7、E-7）', () => {
     // 卡片状态变化（视图刷新：待你验收 → 已完成）：按钮复位，卡片变只读的一行。
     const doneCard = { ...deliveryCard, stateText: '已完成　11月17日 18:05', phase: 'accepted' as const, doneHint: '6 条全部符合，你已验收。', actions: { ...deliveryCard.actions, accept: false, hint: null } }
     const refreshed = render(doneCard)
-    expect(textOf(refreshed)).toContain('6 条全部符合，你已验收。')
+    expect(textOf(refreshed)).toContain('已完成　11月17日 18:05')
     expect(textOf(refreshed)).not.toContain('正在记下…')
     // 另一张卡走满 10 秒：视图一直没变，按钮恢复可点，不显示错误。
     const commands2 = okCommands()

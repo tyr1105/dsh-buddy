@@ -645,7 +645,8 @@ describe('7 学习没有写入时的那句；学习、核对回合的回复不�
     expect(fix.ctx.store.table('skills').list(row => row.title === '名单导出')[0]!.currentVersionNo).toBe(1);
     const texts = chiefChat(fix).slice(-4).map(row => row.text);
     for (const said of ['提交了。', '退回了。', '改好了。', '还是不符。']) expect(texts).not.toContain(said);
-    expect(chiefChat(fix).some(row => row.kind === 'job_card' || row.kind === 'work')).toBe(false);
+    // 总管私聊里唯一的卡是交付时落的交付汇报（deliverynote:），与学习无关。
+    expect(chiefChat(fix).some(row => (row.kind === 'job_card' && !(row.refId ?? '').startsWith('deliverynote:')) || row.kind === 'work')).toBe(false);
   });
 
   it('回合结束时没有调用 propose：第一次补排一次（计入回合上限），第二次记 done、原因 no_update，记录结束；结束句同上', async () => {

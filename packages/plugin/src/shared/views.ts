@@ -132,11 +132,11 @@ export type { TeamCandidateView, TeamCardView, TeamQuestionView }
  */
 // eslint-disable-next-line import/no-duplicates -- 类型集中再导出
 import type {
-  ActiveJobRow, ActiveJobsView, DeliveryCardView, EscalationCardView, EvidenceItemView, JobCardView, JobProgressView, JobSplitView, ProjectJobRow,
+  ActiveJobRow, ActiveJobsView, DeliveryCardView, DeliveryNoteView, EscalationCardView, EvidenceItemView, JobCardView, JobProgressView, JobSplitView, ProjectJobRow,
   ReceiptCardView, TopicFloorsView,
 } from '@agent-hub/core'
 export type {
-  ActiveJobRow, ActiveJobsView, DeliveryCardView, EscalationCardView, EvidenceItemView, JobCardView, JobProgressView, JobSplitView, ProjectJobRow,
+  ActiveJobRow, ActiveJobsView, DeliveryCardView, DeliveryNoteView, EscalationCardView, EvidenceItemView, JobCardView, JobProgressView, JobSplitView, ProjectJobRow,
   ReceiptCardView, TopicFloorsView,
 }
 /** P40：预置 skill 的只读候选（名称、用途、加载条件），正文不下发到界面。 */

@@ -58,20 +58,33 @@ describe('交付卡的视图（纯函数）', () => {
     reviews: [review(1, ['at_delivery', 'met', 'unmet']), review(2, ['carried', 'carried', 'met'])], submissions: [sub(1, ['甲', '乙', '丙']), sub(2, ['甲', '乙', '丙'])],
     checks: [{ no: 1, ok: true }], deliveredAt: Date.parse('2026-11-12T02:00:00Z'), acceptedAt: null, ownerReturn: null, pendingVersionNo: null, hasPreview: true, timezone: 'Asia/Shanghai' };
 
-  it('待你验收：交付时核对写交付时间和「总管核对」；改好的条目写「第 1 轮不符，第 2 轮改好。」；可以验收，提示怎么指出不符', () => {
+  it('待你验收：卡上只讲结果（一句话、交付的文件），不逐条报「符合」、不带复查说明和「第几轮改好」；可以验收，提示怎么指出不符', () => {
     const card = buildDeliveryCard(base);
     expect(DeliveryCardViewSchema.safeParse(card).success).toBe(true);
-    expect(card).toMatchObject({ title: '页　按约定第 1 版', stateText: '待你验收', returnedHint: null, doneHint: null,
-      actions: { accept: true, preview: true, hint: '哪条不符合，直接写序号和问题。' } });
-    expect(card.items[0]).toMatchObject({ verdict: { label: '符合' }, note: '11月12日 10:00 交付。总管核对。' });
-    expect(card.items[2]).toMatchObject({ history: '第 1 轮不符，第 2 轮改好。', verdict: { label: '符合' } });
-    expect(card.items[1]!.history).toBeNull();
+    expect(card).toMatchObject({ title: '页　按约定第 1 版', stateText: '待你验收', returnedHint: null, doneHint: null, sentence: '页做完了，等你验收。', items: [],
+      actions: { accept: true, preview: true, hint: '哪里不满意，在对话里写出来，能对上约定的第几条更好。' } });
   });
 
-  it('过了交付时间判不符；已完成写时间和「全部符合，你已验收」；被新版本取代写「已失效」', () => {
-    expect(buildDeliveryCard({ ...base, checks: [{ no: 1, ok: false }] }).items[0]).toMatchObject({ verdict: { label: '不符' }, note: '已过交付时间' });
+  it('交付的文件去重列在卡顶；摘要取第一个 md、txt 文件', () => {
+    const check = { status: 'ok' as const, detail: '文件存在，1 KB' };
+    const file = (id: string, path: string) => ({ id, kind: 'file' as const, path, url: null, summary: path, command: null, check });
+    const withFiles = { ...base, submissions: [sub(1, ['甲', '乙', '丙']), { ...sub(2, ['甲', '乙', '丙']), items: [
+      { no: 1, text: '甲', selfCheck: 'met' as const, note: null, evidence: [file('e1', '交付/图.pdf'), file('e2', '交付/报告.md')] },
+      { no: 2, text: '乙', selfCheck: 'met' as const, note: null, evidence: [file('e3', '交付/报告.md'), { id: 'e4', kind: 'link' as const, path: null, url: 'https://example.com', summary: '出处', command: null, check }] },
+      { no: 3, text: '丙', selfCheck: 'met' as const, note: null, evidence: [] },
+    ] }] };
+    const card = buildDeliveryCard(withFiles);
+    expect((card.files ?? []).map(row => row.path)).toEqual(['交付/图.pdf', '交付/报告.md']);
+    expect(card.summaryFileId).toBe('e2');
+  });
+
+  it('过了交付时间：只列这一条，写「已过交付时间」；已完成写「你已验收」；被新版本取代写「已失效」', () => {
+    const late = buildDeliveryCard({ ...base, checks: [{ no: 1, ok: false }] });
+    expect(late.items).toHaveLength(1);
+    expect(late.items[0]).toMatchObject({ no: 1, verdict: { label: '不符' }, note: '已过交付时间' });
+    expect(late.sentence).toBe('页做完了，等你验收。第 1 条过了约定的交付时间。');
     const done = buildDeliveryCard({ ...base, jobState: 'done', acceptedAt: Date.parse('2026-11-12T03:30:00Z') });
-    expect(done).toMatchObject({ stateText: '已完成　11月12日 11:30', doneHint: '3 条全部符合，你已验收。', actions: { accept: false } });
+    expect(done).toMatchObject({ stateText: '已完成　11月12日 11:30', doneHint: '你已验收。', sentence: '页你已验收。', actions: { accept: false } });
     // P74f-2（主会话裁定 3）：阶段被约定新版本退回返工取代，写「已失效：约定已更新」；同一阶段重新交付之后的旧卡写「已失效：已重新交付」。
     expect(buildDeliveryCard({ ...base, stage: 1, currentStage: 2, jobState: 'rework' }).stateText).toBe('已失效：约定已更新');
     expect(buildDeliveryCard({ ...base, stage: 1, currentStage: 1, jobState: 'awaiting_owner', revision: 0, latestRevision: 1 })).toMatchObject({ stateText: '已失效：已重新交付', actions: { accept: false } });

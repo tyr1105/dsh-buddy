@@ -14,7 +14,7 @@
 import type { JobCardView } from './views.js'
 
 /** 界面现在会画的种类。新增种类并画好界面后，才把它加进这里。 */
-export const DRAWABLE_JOB_CARD_KINDS = ['submission', 'review', 'delivery', 'escalation', 'receipt', 'retro', 'skill_check'] as const
+export const DRAWABLE_JOB_CARD_KINDS = ['submission', 'review', 'delivery', 'escalation', 'receipt', 'retro', 'skill_check', 'delivery_note'] as const
 
 /** 界面会画的卡片视图（从核心联合里按白名单取出）。 */
 export type DrawableJobCardView = Extract<JobCardView, { kind: (typeof DRAWABLE_JOB_CARD_KINDS)[number] }>

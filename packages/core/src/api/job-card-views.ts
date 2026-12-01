@@ -18,7 +18,7 @@ import { reviewsOf } from '../job/store.js';
 import type { Evidence, JobReview, JobSubmission } from '../model/job.js';
 import type { ThreadMessage } from '../model/outreach.js';
 import type { EvidenceItemView, JobCardView, ReviewCardView, SubmissionCardView } from './types.js';
-import { deliveryCardView, receiptCardView } from './job-delivery-views.js';
+import { deliveryCardView, deliveryNoteView, receiptCardView } from './job-delivery-views.js';
 import { escalationCardView } from './job-escalation-views.js';
 import { retroCardView } from './skill-views.js';
 import { skillCheckCardView } from './skill-check-card.js';
@@ -165,6 +165,8 @@ export function jobCardView(ctx: HubContext, refId: string | null): JobCardView 
   // P74f：交付卡、回执（楼层卡片，不进往来折叠组）。
   if (refId.startsWith('delivery:')) return deliveryCardView(ctx, refId);
   if (refId.startsWith('receipt:')) return receiptCardView(ctx, refId);
+  // 总管私聊里的交付汇报（结果一句话、交付的文件、验收和「看交付卡」）。
+  if (refId.startsWith('deliverynote:')) return deliveryNoteView(ctx, refId);
   // P74f-2：三轮不过卡（总管私聊里的楼层卡片）。
   if (refId.startsWith('escalation:')) return escalationCardView(ctx, refId);
   // P75g：复盘卡（主题折叠组里，retro:<runId>:<botId>；读存储版在 skill-views.ts）。

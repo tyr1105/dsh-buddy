@@ -61,7 +61,7 @@ export function TopicFloor(props: {
           ? <AgreementCard card={message.agreement} onConfirm={props.actions.onConfirmAgreement} onOpenMemory={props.actions.onOpenMemory} />
           // 白名单之外的卡片种类（核心以后新增、界面还没画的）退回后面的标题行。
           : message.jobCard && isDrawableJobCard(message.jobCard)
-            ? <JobCard card={message.jobCard} />
+            ? <JobCard card={message.jobCard} onOpenDeliveryCard={props.actions.onOpenDeliveryCard} />
             : message.card
               ? <InboxCard card={message.card} actions={props.actions} busy={props.busyInboxId === message.card.inboxId} />
               : message.kind === 'job_card'

@@ -105,12 +105,21 @@ export function stuckStepName(ctx: HubContext, job: Job): string {
   return view?.steps.find(step => step.state === 'stuck' || step.state === 'current')?.label ?? '执行';
 }
 
+/** 同一句停用提示多长时间内不再重复：30 分钟。 */
+const PARTICIPANT_OFF_REPEAT_MS = 30 * 60 * 1000;
+
 /** 停用的第二段：总管私聊一句中心提示，并追加 participant_off 事件。每件事各自兜底，出错只记日志。 */
 export function announceParticipantOff(ctx: HubContext, bot: Bot, jobs: readonly Job[]): void {
+  const said = new Set<string>();
   for (const job of jobs) {
     try {
-      postThread(ctx, { thread: job.chiefId, from: 'hub', kind: 'system', refId: job.id,
-        text: `${bot.name}已停用，「${titleOf(ctx, job)}」停在${stuckStepName(ctx, job)}。恢复在岗，或告诉总管改派。` });
+      const text = `${bot.name}已停用，「${titleOf(ctx, job)}」停在${stuckStepName(ctx, job)}。恢复在岗，或告诉总管改派。`;
+      // 同一句话只说一次：这一次停用里几件事写出来一样（同名的事），或刚刚已经说过同一句（短时间里连着停用了几次），都不再重复落。
+      const key = `${job.chiefId}\n${text}`;
+      const since = ctx.clock.now() - PARTICIPANT_OFF_REPEAT_MS;
+      const recent = ctx.store.log('thread').recent(1, row => row.thread === job.chiefId && row.kind === 'system' && row.text === text && row.createdAt >= since)[0];
+      if (!said.has(key) && recent === undefined) postThread(ctx, { thread: job.chiefId, from: 'hub', kind: 'system', refId: job.id, text });
+      said.add(key);
       appendJobEvent(ctx, { jobId: job.id, actor: 'hub', kind: 'participant_off', to: [job.chiefId], refId: null, data: { botId: bot.id, name: bot.name } });
     } catch (error) {
       ctx.logger.warn('停用后通知总管失败', { jobId: job.id, error: String(error) });

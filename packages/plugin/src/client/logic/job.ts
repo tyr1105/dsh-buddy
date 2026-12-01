@@ -61,6 +61,8 @@ export const JOB_TEXT = {
   deliveryOpened: '已打开',
   deliveryExpand: '展开证据',
   deliveryCollapse: '收起证据',
+  // 交付汇报（总管私聊）：跳到这件事主题里的交付卡
+  deliveryOpenCard: '看交付卡',
   // 三轮不过卡（P74i）
   // P74i-m3（第 7 节）：两个小标题改为书面表达（原「卡在哪」「试过什么」）。
   escalationStuck: '受阻原因',

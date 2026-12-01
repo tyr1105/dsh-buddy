@@ -80,8 +80,8 @@ describe('「复盘」折叠组', () => {
 })
 
 describe('白名单与分派', () => {
-  it('复盘卡、技能核对卡在白名单里（七种）；JobCard 对它们画出内容，其余未知种类仍不画', () => {
-    expect([...DRAWABLE_JOB_CARD_KINDS]).toEqual(['submission', 'review', 'delivery', 'escalation', 'receipt', 'retro', 'skill_check'])
+  it('复盘卡、技能核对卡、交付汇报在白名单里（八种）；JobCard 对它们画出内容，其余未知种类仍不画', () => {
+    expect([...DRAWABLE_JOB_CARD_KINDS]).toEqual(['submission', 'review', 'delivery', 'escalation', 'receipt', 'retro', 'skill_check', 'delivery_note'])
     for (const card of cards) expect(createHookHost().render(JobCard, { card })).not.toBeNull()
   })
 })

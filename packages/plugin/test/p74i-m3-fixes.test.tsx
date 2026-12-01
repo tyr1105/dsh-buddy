@@ -275,11 +275,10 @@ describe('第 7 节：界面自己的三处文字', () => {
 // ---------- 第 8 节：三个新样例 ----------
 
 describe('第 8 节：补三个样例', () => {
-  it('1. 交付卡里有一条链接证据，地址是 https://example.com/ 开头的样例地址（入口 ?job=delivery）', () => {
+  it('1. 交付卡不再列链接证据（核对用的出处只留在核对卡里），交付的文件列在卡顶（入口 ?job=delivery）', () => {
     if (sampleDeliveryAwaitingCard.kind !== 'delivery') throw new Error('应是交付卡')
-    const links = sampleDeliveryAwaitingCard.items.flatMap(item => item.evidence).filter(evidence => evidence.kind === 'link')
-    expect(links).toHaveLength(1)
-    expect(links[0]!.url).toMatch(/^https:\/\/example\.com\//)
+    expect(sampleDeliveryAwaitingCard.items.flatMap(item => item.evidence)).toHaveLength(0)
+    expect((sampleDeliveryAwaitingCard.files ?? []).every(evidence => evidence.kind === 'file' || evidence.kind === 'image')).toBe(true)
   })
 
   it('2. ?job=approval 的对话里有一张已过期（不是已作废）的审批卡', () => {
