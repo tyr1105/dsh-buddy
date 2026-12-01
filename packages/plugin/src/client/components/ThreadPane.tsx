@@ -174,7 +174,8 @@ export function ThreadPane(props: {
   onRetry: () => void
   error: string | null
   onOpenSession: () => void
-  onTogglePause: () => void
+  /** 停用、恢复在岗（按当前状态选动作）。返回 Promise 时，头部「恢复在岗」按钮在它结束前保持不可点，防止连点。 */
+  onTogglePause: () => void | Promise<void>
   /** 打断当前回合（二次确认在组件内做；D04 3b）。 */
   onInterrupt: () => void
   /** 右侧边栏收起时（默认就是收起，P64），线程头部显示「查看状态」按钮把它展开。 */
@@ -202,6 +203,8 @@ export function ThreadPane(props: {
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [confirmInterrupt, setConfirmInterrupt] = useState(false)
+  // 头部「恢复在岗」点下去到命令结束之间不可再点（连点第二下会因为已经在岗而报错）。
+  const [reinstating, setReinstating] = useState(false)
   /** P76k：收起离开期间摘要的进行中与失败原因（失败留在块里，不吞掉）。 */
   const [dismissingAway, setDismissingAway] = useState(false)
   const [dismissAwayError, setDismissAwayError] = useState<string | null>(null)
@@ -414,6 +417,25 @@ export function ThreadPane(props: {
         <div className="ah-thread-header-actions">
           {/* 主操作唯一：头部只留「查看状态」，其余动作都收进「更多」。
               右侧边栏默认收起，这是唯一的展开入口，不能藏进菜单里。 */}
+          {/* 员工停用时，头部直接给「恢复在岗」，不用再进「更多」找；在岗、归档时不显示。
+              与收件箱告警卡上的「恢复在岗」是同一个命令（lifecycleAction 的 reinstate）：状态改回在岗，
+              系统停用时的越界次数、连续出错和停用原因一并清零。 */}
+          {h?.staffStatus === 'suspended' ? (
+            <button
+              type="button"
+              className="ah-btn"
+              data-testid="ah-header-reinstate"
+              disabled={reinstating}
+              onClick={() => {
+                if (reinstating) return
+                setReinstating(true)
+                let pending: void | Promise<void>
+                try { pending = props.onTogglePause() } catch { pending = undefined }
+                // 失败的提示由 HubPage 写在提示条里，这里只负责把按钮放开。
+                void Promise.resolve(pending).catch(() => undefined).finally(() => setReinstating(false))
+              }}
+            >{headerStatusLabel('reinstate')}</button>
+          ) : null}
           {props.rightCollapsed && props.onExpandRight ? (
             // data-testid 是右栏抽屉关闭后归还键盘焦点的稳定锚点（该按钮在右栏打开期间卸载、关闭后重挂）。
             <button type="button" className="ah-btn ah-btn-primary" data-testid="ah-detail-open" onClick={props.onExpandRight}>查看状态</button>
@@ -455,8 +477,9 @@ export function ThreadPane(props: {
                       <button type="button" className="ah-btn ah-btn-ghost" onClick={() => { setMenuOpen(false); props.onOpenSession() }}>打开工作会话</button>
                       {/* 按当前状态只显示合法按钮（D06 第 3 条 / D07 第 24 条）：判断集中在
                           logic/lifecycle.ts 的纯函数（与右栏共用一份规则）。 */}
-                      {headerStatusAction(h.staffStatus) !== null ? (
-                        <button type="button" className="ah-btn ah-btn-ghost" onClick={() => { setMenuOpen(false); props.onTogglePause() }}>{headerStatusLabel(headerStatusAction(h.staffStatus)!)}</button>
+                      {/* 「恢复在岗」已经放在头部按钮上，菜单里只留「停用」。 */}
+                      {headerStatusAction(h.staffStatus) === 'suspend' ? (
+                        <button type="button" className="ah-btn ah-btn-ghost" onClick={() => { setMenuOpen(false); props.onTogglePause() }}>{headerStatusLabel('suspend')}</button>
                       ) : null}
                     </>
                   ) : null}

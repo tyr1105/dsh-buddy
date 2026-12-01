@@ -457,17 +457,15 @@ export function HubPage(props: {
     const result = openBotSessionWith(props.clientCtx, sessionId)
     setNotice(OPEN_SESSION_HINTS[result])
   }
-  const togglePause = (): void => {
+  const togglePause = async (): Promise<void> => {
     if (!selectedBot) return
     // P73f：线程头部的快捷按钮只有「停用」「恢复在岗」，走 lifecycleAction 的 suspend、reinstate，动作由纯函数按状态选。
     const picked = headerStatusAction(selectedBot.staffStatus)
     if (picked === null) return
     const action = picked
-    void (async () => {
-      const result = await hub.command('lifecycleAction', { botId: selectedBot.id, action })
-      setNotice(result.ok ? STATUS_OK_TEXT[action] : result.error)
-      await Promise.all([hub.refreshOverview(), hub.refreshBot(selectedBot.id)])
-    })()
+    const result = await hub.command('lifecycleAction', { botId: selectedBot.id, action })
+    setNotice(result.ok ? STATUS_OK_TEXT[action] : result.error)
+    await Promise.all([hub.refreshOverview(), hub.refreshBot(selectedBot.id)])
   }
 
   // 设置页保存与全体暂停/恢复。
