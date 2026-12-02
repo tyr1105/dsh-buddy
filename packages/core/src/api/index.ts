@@ -78,7 +78,7 @@ export { JobProgressViewSchema, TopicFloorsViewSchema, ProjectJobRowSchema } fro
 // P74e：约定卡上执行中改约定的两栏。
 export { JobSplitViewSchema } from './job-view-schemas.js';
 // P74d：交回卡、核对卡的视图结构与纯函数（插件的示例数据、一致性测试使用）。
-export { EvidenceItemViewSchema, EvidenceViewSchema, JobCardViewSchema, ReviewCardViewSchema, SubmissionCardViewSchema, DeliveryCardViewSchema, ReceiptCardViewSchema } from './job-view-schemas.js';
+export { EvidenceItemViewSchema, EvidenceViewSchema, JobCardViewSchema, ReviewCardViewSchema, SubmissionCardViewSchema, DeliveryCardViewSchema, DeliveryNoteViewSchema, ReceiptCardViewSchema } from './job-view-schemas.js';
 export type { EvidenceImage } from '../job/evidence-read.js';
 export type { PreviewTarget } from '../job/preview.js';
 // P74g：审批卡的三行说明与「由谁执行」的结构与纯函数（插件的示例数据、一致性测试使用）。

@@ -84,7 +84,9 @@ describe('新版本固定之后', () => {
     expect(cards.map(row => row.refId)).toEqual([`delivery:${job.id}#1`, `delivery:${job.id}#1~1`]);
     const views = fix.hub.api.thread(job.topicId).messages.filter(row => row.jobCard?.kind === 'delivery').map(row => row.jobCard!);
     const view = views.at(-1)!;
-    expect(view.kind === 'delivery' && view.items.map(item => item.text)).toEqual([T1, T3, '能导出表格']);
+    // 交付卡不再逐条列出；按新编号重排的是交付卡对应的那次交回。
+    expect(view.kind === 'delivery' && view.items).toEqual([]);
+    expect(fix.ctx.store.table('jobSubmissions').get(view.kind === 'delivery' ? view.evidenceSubmissionId! : '')!.items.map(item => item.text)).toEqual([T1, T3, '能导出表格']);
     expect(view).toMatchObject({ actions: { accept: true }, revision: 1 });
     expect(views.at(-2)).toMatchObject({ stateText: '已失效：已重新交付', actions: { accept: false }, revision: 0 });
     // 对着旧卡验收被拒；对着新卡验收成功。

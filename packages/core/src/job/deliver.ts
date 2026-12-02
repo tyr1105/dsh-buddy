@@ -1,7 +1,7 @@
 /**
  * 交付（P74f，方案 5.4）：核对通过之后，由中心把结果交给主人。不调用模型，也不叫醒总管。
  *
- * 一次交付做三件主人看得见的事：主题里以总管名义说一句话并落交付卡；总管私聊说一句；「待你处理」里放一条验收条目
+ * 一次交付做三件主人看得见的事：主题里以总管名义说一句话并落交付卡；总管私聊落一张交付汇报卡（带摘要和文件）；「待你处理」里放一条验收条目
  * （只有一个按钮「验收通过」，没有默认选项、不会到期）。随后在这件事记录上写交付记录（交付时核对的结果、交付卡消息编号）
  * 并追加 delivered 事件。核对通过时状态已经是「待你验收」，所以这里全部是第二段动作：出错只记日志。
  *
@@ -10,7 +10,7 @@
  * 约定新版本在等主人确认期间不交付、不补（此时主人面前不能有验收入口，见补充要求第 2 节）。
  */
 import { HUB_EVENT_SCOPES } from '../api/event-scopes.js';
-import { deliveryCardTitle } from '../api/job-delivery-views.js';
+import { OWNER_OBJECT_HINT, deliveryCardTitle, deliveryNoteRefId } from '../api/job-delivery-views.js';
 import type { HubContext } from '../engine/context.js';
 import { createInboxItem, emitInboxChange, JOB_ACCEPT_OPTION } from '../outreach/inbox.js';
 import { postThread } from '../outreach/thread.js';
@@ -61,13 +61,6 @@ function deliveryChecks(job: Job): Array<{ no: number; ok: boolean }> {
   return job.deliveryItems.map(no => ({ no, ok: job.dueAt === null || job.deliveredAt === null || job.deliveredAt <= job.dueAt }));
 }
 
-/** 主题里那句话（总管名义）：全部符合，或有已过交付时间的条目。 */
-export function deliverySentence(title: string, total: number, lateNos: number[], reviewerName: string | null): string {
-  const who = reviewerName === null ? '我已逐条核对' : `${reviewerName}已逐条核对`;
-  if (lateNos.length === 0) return `${title}已做完，${total} 条「怎样算做完」全部符合，${who}。请你验收。`;
-  return `${title}已做完，${total - lateNos.length} 条全部符合，第 ${lateNos.join('、')} 条已过交付时间。请你验收。`;
-}
-
 /**
  * 交付：补齐缺的部分。核对通过后（onReviewPassed）调用，也被巡检兜底调用。返回是否做了什么。
  * 状态不是「待你验收」、约定新版本在等确认时什么都不做。
@@ -78,7 +71,6 @@ export function deliverJob(ctx: HubContext, job: Job): boolean {
   if (agreement === null) return false;
   let did = false;
   const title = jobTitleOf(ctx, job);
-  const total = lockedVersionOf(agreement).content.doneWhen.length;
   const checks = deliveryChecks(job);
   const lateNos = checks.filter(check => !check.ok).map(check => check.no);
 
@@ -88,8 +80,9 @@ export function deliverJob(ctx: HubContext, job: Job): boolean {
     const item = createInboxItem(ctx, {
       botId: job.chiefId, type: 'question', title: `${title}：待你验收`,
       // P74r4a 第 9 条：有已过交付时间的条目时不能写「全部符合」，与主题里那句一致。
-      body: lateNos.length === 0 ? `${total} 条「怎样算做完」全部符合，已逐条核对。哪条不符合，在对话里写序号和问题。`
-        : `${total - lateNos.length} 条符合，第 ${lateNos.join('、')} 条已过交付时间。哪条不符合，在对话里写序号和问题。`,
+      // 交到主人手里的都已核对通过，不再报「几条符合」；只有过了交付时间这种主人需要知道的才写。
+      body: lateNos.length === 0 ? `做完了，等你验收。${OWNER_OBJECT_HINT}`
+        : `做完了，第 ${lateNos.join('、')} 条过了约定的交付时间。${OWNER_OBJECT_HINT}`,
       options: [JOB_ACCEPT_OPTION], defaultOption: null, expiresAt: null, priority: 'P1',
       refId: job.id, subjectKey: acceptSubjectKey(job.id, job.stage), topicId: job.topicId,
     });
@@ -104,15 +97,16 @@ export function deliverJob(ctx: HubContext, job: Job): boolean {
   let cardAt: number | null = cardId !== null && job.delivery != null ? job.delivery.cardAt ?? null : null;
   const rev = currentDeliveryRev(job);
   if (cardId === null) {
-    const reviewerName = job.reviewerId === null ? null : ctx.store.table('bots').get(job.reviewerId)?.name ?? '核对人';
     const now = ctx.clock.now();
     softly(ctx, '交付的话和卡片', () => {
-      postThread(ctx, { thread: job.topicId, from: job.chiefId, kind: 'reply', refId: job.id, text: deliverySentence(title, total, lateNos, reviewerName) });
+      // 交付卡自己带着结果那句话，主题里不再另说一句「N 条全部符合」。
       const card = postThread(ctx, { thread: job.topicId, from: job.chiefId, kind: 'job_card', refId: deliveryRefId(job.id, job.stage, rev),
         text: deliveryCardTitle(title, lockedVersionOf(agreement).no) });
       cardId = card.id;
       cardAt = card.createdAt;
-      postThread(ctx, { thread: job.chiefId, from: job.chiefId, kind: 'reply', refId: job.id, text: `${title}待你验收，内容在这件事的主题里。` });
+      // 总管私聊里直接把结果给主人：一张交付汇报卡（结果一句话、交付文件的摘要和文件、验收、看交付卡），
+      // 不再只说「内容在这件事的主题里」。text 是卡片取不到记录时的退路。
+      postThread(ctx, { thread: job.chiefId, from: job.chiefId, kind: 'job_card', refId: deliveryNoteRefId(job.id, job.stage, rev), text: `${title}做完了，等你验收。` });
     });
     if (cardId !== null) {
       did = true;

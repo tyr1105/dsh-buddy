@@ -166,7 +166,9 @@ describe('chooseJobOption：主人选办法', () => {
     const card = threadOf(fix.ctx, job.topicId).filter(row => row.kind === 'job_card' && row.refId === `delivery:${job.id}#2`);
     expect(card).toHaveLength(1);
     const view = fix.hub.api.thread(job.topicId).messages.filter(row => row.jobCard?.kind === 'delivery').at(-1)!.jobCard!;
-    expect(view.kind === 'delivery' && view.items.map(row => row.text)).toEqual([dones[0], dones[1], dones[3]]);
+    // 交付卡不再逐条列出；按新编号重排的是交付卡对应的那次交回。
+    expect(view.kind === 'delivery' && view.items).toEqual([]);
+    expect(fix.ctx.store.table('jobSubmissions').get(view.kind === 'delivery' ? view.evidenceSubmissionId! : '')!.items.map(row => row.text)).toEqual([dones[0], dones[1], dones[3]]);
     expect(view).toMatchObject({ stateText: '待你验收', actions: { accept: true } });
     // 验收成功。
     expect(await fix.hub.api.acceptJob({ jobId: job.id, stage: 2, revision: 0 })).toMatchObject({ ok: true });

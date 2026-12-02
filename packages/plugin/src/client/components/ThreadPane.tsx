@@ -100,7 +100,7 @@ function messageNode(m: ThreadMessageView, showHeader: boolean, actions: CardAct
         {!receipt && showHeader ? <Avatar color={m.fromColor} initials={m.fromName.slice(0, 1)} size={28} /> : null}
         <div className="ah-msg-body ah-msg-body-wide">
           {!receipt && showHeader ? <span className="ah-msg-meta">{m.fromName} · {m.timeText}</span> : null}
-          <JobCard card={m.jobCard} />
+          <JobCard card={m.jobCard} onOpenDeliveryCard={actions.onOpenDeliveryCard} />
         </div>
       </div>
     )
@@ -164,6 +164,8 @@ export function ThreadPane(props: {
    * 线程加载出那张卡后滚一次，卡顶对齐可视区顶部；找不到就保持原来的滚动位置（贴底）。
    */
   focusAgreementId?: string | null
+  /** 从总管私聊交付汇报点「看交付卡」进来时，要滚到的那件事的交付卡（取最后一张）。规则同 focusAgreementId。 */
+  focusDeliveryJobId?: string | null
   /** 线程顶部提示条（如「正在试跑」）：不遮挡输入框（D04 3c-3）。 */
   banner: string | null
   onBannerDismiss: () => void
@@ -309,10 +311,14 @@ export function ThreadPane(props: {
   const focusedOnceRef = useRef<string | null>(null)
   useLayoutEffect(() => {
     try {
-      const id = props.focusAgreementId
+      const agreementId = props.focusAgreementId
+      const deliveryJobId = props.focusDeliveryJobId
+      const id = agreementId ?? deliveryJobId
       const list = listRef.current
       if (id === null || id === undefined || list === null || focusedOnceRef.current === id) return
-      const cards = list.querySelectorAll<HTMLElement>(`[data-agreement-id="${id}"]`)
+      const cards = agreementId !== null && agreementId !== undefined
+        ? list.querySelectorAll<HTMLElement>(`[data-agreement-id="${id}"]`)
+        : list.querySelectorAll<HTMLElement>(`[data-job-card="delivery"][data-job-id="${id}"]`)
       const target = cards.item(cards.length - 1)
       if (target === null) return
       focusedOnceRef.current = id
@@ -321,7 +327,7 @@ export function ThreadPane(props: {
       list.scrollTop = Math.max(0, top)
       prevTopRef.current = list.scrollTop
     } catch { /* 定位失败只是停在原位置，不影响对话。 */ }
-  }, [props.focusAgreementId, lastId, messageCount])
+  }, [props.focusAgreementId, props.focusDeliveryJobId, lastId, messageCount])
 
   /**
    * 选中一位项目成员：把「@名字」插到光标处（有选中文字就替换），

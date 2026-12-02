@@ -51,11 +51,12 @@ describe('卡片视图带着读取截图的两个编号', () => {
     for (const kind of kinds) {
       const view = views.find(row => row.kind === kind);
       expect(view, kind).toBeDefined();
-      if (view === undefined || view.kind === 'escalation' || view.kind === 'receipt' || view.kind === 'retro' || view.kind === 'skill_check') continue;
+      if (view === undefined || view.kind === 'escalation' || view.kind === 'receipt' || view.kind === 'retro' || view.kind === 'skill_check' || view.kind === 'delivery_note') continue;
       expect(view.evidenceJobId, kind).toBe(theJob(fix).id);
       expect(view.evidenceSubmissionId, kind).toBe(submission.id);
       // 用视图里的编号读第一张截图。
-      const image = view.items.flatMap(item => item.evidence).find(entry => entry.kind === 'image');
+      // 交付卡不再逐条列证据，交付的文件在 files 里（截图也在）。
+      const image = (view.kind === 'delivery' ? view.files ?? [] : view.items.flatMap(item => item.evidence)).find(entry => entry.kind === 'image');
       expect(image, kind).toBeDefined();
       const result = await fix.hub.api.readJobEvidence({ jobId: view.evidenceJobId, submissionId: view.evidenceSubmissionId, evidenceId: image!.id });
       expect(result, kind).toMatchObject({ ok: true, data: { mime: 'image/png' } });

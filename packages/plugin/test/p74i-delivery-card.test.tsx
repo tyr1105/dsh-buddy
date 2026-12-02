@@ -5,7 +5,7 @@
  * 样例取自 fixture-job.ts（core 的视图函数生成）；命令用假实现注入。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DeliveryCard } from '../src/client/components/JobCard.js'
+import { DeliveredResult, DeliveryCard } from '../src/client/components/JobCard.js'
 import type { JobCommands } from '../src/client/components/JobCard.js'
 import { EvidenceList } from '../src/client/components/EvidenceList.js'
 import {
@@ -38,7 +38,7 @@ const cardOf = (view: typeof sampleDeliveryAwaitingCard): DeliveryCardView => {
 afterEach(() => vi.clearAllMocks())
 
 describe('交付卡（P74i）', () => {
-  it('待你验收：证据清单、两个按钮与提示一行；状态普通色', () => {
+  it('待你验收：结果（一句话、摘要、交付的文件），不逐条列「符合」；两个按钮与提示一行；状态普通色', () => {
     const tree = createHookHost().render(DeliveryCard, { card: cardOf(sampleDeliveryAwaitingCard) })
     const text = textOf(tree)
     expect(text).toContain('交付')
@@ -46,28 +46,24 @@ describe('交付卡（P74i）', () => {
     expect(text).toContain('待你验收')
     expect(text).toContain('验收通过')
     expect(text).toContain('在你的电脑上打开预览')
-    expect(text).toContain('哪条不符合，直接写序号和问题。')
+    expect(text).toContain('哪里不满意，在对话里写出来，能对上约定的第几条更好。')
     // 状态文字不带成功色或警示色。
     const state = findElements(tree, 'span').find(node => classOf(node) === 'ah-job-state')!
     expect(classOf(state)).toBe('ah-job-state')
-    expect(findElements(tree, EvidenceList)).toHaveLength(1)
+    expect(findElements(tree, EvidenceList)).toHaveLength(0)
+    const result = findElements(tree, DeliveredResult)
+    expect(result).toHaveLength(1)
+    expect(result[0]!.props.sentence).toBe('活动报名页做完了，等你验收。')
   })
 
-  it('已完成：收起为一行结论加「展开证据」，展开后显示清单与「收起证据」', () => {
-    const host = createHookHost()
-    const first = host.render(DeliveryCard, { card: cardOf(sampleDeliveryDoneCard) })
-    const text = textOf(first)
+  it('已完成：只有结果那一句（你已验收）和交付的文件，没有清单、没有展开、没有按钮', () => {
+    const tree = createHookHost().render(DeliveryCard, { card: cardOf(sampleDeliveryDoneCard) })
+    const text = textOf(tree)
     expect(text).toContain('已完成　11月17日 18:05')
-    expect(text).toContain('6 条全部符合，你已验收。')
-    expect(text).toContain('展开证据')
-    expect(findElements(first, EvidenceList)).toHaveLength(0)
-    // 点击展开：证据清单出现，按钮换成收起。
-    ;(buttons(first).find(node => textOf(node) === '展开证据')!.props.onClick as () => void)()
-    const opened = host.render(DeliveryCard, { card: cardOf(sampleDeliveryDoneCard) })
-    expect(findElements(opened, EvidenceList)).toHaveLength(1)
-    expect(buttonTexts(opened)).toContain('收起证据')
-    // 完成的卡没有「验收通过」按钮（能不能验收以视图的 actions.accept 为准）。
-    expect(buttonTexts(opened)).not.toContain('验收通过')
+    expect(findElements(tree, DeliveredResult)[0]!.props.sentence).toBe('活动报名页你已验收。')
+    expect(findElements(tree, EvidenceList)).toHaveLength(0)
+    expect(buttonTexts(tree)).not.toContain('展开证据')
+    expect(buttonTexts(tree)).not.toContain('验收通过')
   })
 
   it('未通过：只列被指出的条目（你判不符），下方一行 returnedHint', () => {

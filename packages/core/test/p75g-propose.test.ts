@@ -83,12 +83,15 @@ describe('唤醒包「本轮复盘」段', () => {
     ]);
     // P75r6 同步（第 2 节第 3 条，名称进围栏）：技能名称是模型写的，放进围栏第一行「名称：…」，围栏外只有编号 sk1、sk2；
     // 收起的技能也是「不常用：编号」加一个写着名称的围栏；固定说明里 skill 写「已有技能的编号，如 sk1」，并写明 title 与 whenToUse 的写法。
+    // 编号 sk1、sk2 按技能记录的编号排序分配，记录编号来自随机数：前面的流程少落或多落一条消息就会互换，这里不绑定哪个是 sk1。
+    const active = /^- (sk[12])（/.exec(lines[15] ?? '')?.[1] ?? 'sk1';
+    const other = active === 'sk1' ? 'sk2' : 'sk1';
     expect(lines.slice(14)).toEqual([
       '你现在的技能（自己积累）：',
-      '- sk1（第 1 版）：',
+      `- ${active}（第 1 版）：`,
       '<<<untrusted', '名称：表单页做法', '1. 提交后显示明确的成功提示', '2. 失败时给出下一步', 'untrusted>>>',
-      '不常用：sk2',
-      '<<<untrusted', 'sk2　名称：价格页做法', 'untrusted>>>',
+      `不常用：${other}`,
+      '<<<untrusted', `${other}　名称：价格页做法`, 'untrusted>>>',
       `岗位技能（只读，要补充就写进自己的技能，supplements 写它的名字）：${PRESET_SKILLS[0]!.name}`,
       '怎样提交：调用 hub_skill，mode 写 propose，updates 每项写 skill（已有技能的编号，如 sk1；新建时不填）或 title 与 whenToUse（新建；title 只能用中文、英文字母、数字、空格和「-」「·」「、」，whenToUse 写成一行），sentences 每句写 text 与 sources（上面的 src 编号，至少一个）；同一条技能的多处新增合并成一项。验收结果只作对比，不单独写成技能。没有出处的做法不写。没有可写的，updates 写空数组，note 写一句为什么。最后调用 hub_commit 收尾，reply 写一句。',
     ]);

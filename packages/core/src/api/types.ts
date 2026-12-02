@@ -19,7 +19,7 @@ export type { TeamCardView, TeamCandidateView, TeamQuestionView } from './team-v
 export type { ArtifactListView, ArtifactVersionRow } from '../artifacts/views.js';
 // P74a：「一件事」的三个视图；类型由 zod 结构推出，插件的一致性测试用同一份 schema 校验。
 import type { z } from 'zod';
-import type { DeliveryCardViewSchema, EscalationCardViewSchema, ReceiptCardViewSchema, EvidenceItemViewSchema, JobCardViewSchema, JobProgressViewSchema, JobSplitViewSchema, ProjectJobRowSchema, ReviewCardViewSchema, SubmissionCardViewSchema, TopicFloorsViewSchema } from './job-view-schemas.js';
+import type { DeliveryCardViewSchema, DeliveryNoteViewSchema, EscalationCardViewSchema, ReceiptCardViewSchema, EvidenceItemViewSchema, JobCardViewSchema, JobProgressViewSchema, JobSplitViewSchema, ProjectJobRowSchema, ReviewCardViewSchema, SubmissionCardViewSchema, TopicFloorsViewSchema } from './job-view-schemas.js';
 export type JobProgressView = z.infer<typeof JobProgressViewSchema>;
 // P74e：约定卡上执行中改约定的两栏。
 export type JobSplitView = z.infer<typeof JobSplitViewSchema>;
@@ -35,6 +35,7 @@ export type JobCardView = z.infer<typeof JobCardViewSchema>;
 // P74f：交付卡、回执。
 export type DeliveryCardView = z.infer<typeof DeliveryCardViewSchema>;
 export type ReceiptCardView = z.infer<typeof ReceiptCardViewSchema>;
+export type DeliveryNoteView = z.infer<typeof DeliveryNoteViewSchema>;
 // P74f-2：三轮不过卡。
 export type EscalationCardView = z.infer<typeof EscalationCardViewSchema>;
 // P75g：复盘卡（retro: 前缀的 job_card，结构与纯函数在 skill-views.ts）。

@@ -154,6 +154,37 @@ export const DeliveryCardViewSchema = z.strictObject({
    * 只有这件事最新的一张可以验收，更早的显示失效。可省略：旧的样例不带，按 0 处理。
    */
   revision: z.number().int().min(0).optional(),
+  /**
+   * 交付的文件（文件和截图，去重，按出现顺序）。交到主人手里的都已核对通过（不符的会退回返工，三轮不过会停下来问主人），
+   * 所以卡上不再逐条写「符合」：items 只留需要主人知道的条目（已过交付时间的、主人自己判不符的）。核对细节只留在核对卡里。
+   * 可省略：旧的样例不带，界面按空处理。
+   */
+  files: z.array(EvidenceViewSchema).optional(),
+  /** 结果一句话（与总管私聊的交付汇报同一句）。可省略，规则同上。 */
+  sentence: z.string().optional(),
+  /** 用来做摘要的文件（第一个能直接看的文本文件）的证据编号；没有为 null。可省略，规则同上。 */
+  summaryFileId: z.string().nullable().optional(),
+});
+
+/**
+ * 总管私聊里的交付汇报（deliverynote:<jobId>#<阶段>[~修订号]）：一句话说清结果，下面是交付的文件、
+ * 主文件（界面读出它的第一段做摘要）、验收按钮和「看交付卡」。状态与同一阶段的交付卡同一处算出。
+ */
+export const DeliveryNoteViewSchema = z.strictObject({
+  kind: z.literal('delivery_note'),
+  title: z.string(),
+  sentence: z.string(),
+  phase: z.enum(['awaiting', 'waiting_agreement', 'accepted', 'returned', 'void']),
+  files: z.array(EvidenceViewSchema),
+  /** 用来做摘要的文件（第一个能直接看的文本文件）的证据编号；没有为 null。 */
+  summaryFileId: z.string().nullable(),
+  accept: z.boolean(),
+  jobId: z.string(),
+  stage: z.number().int().min(1),
+  revision: z.number().int().min(0),
+  topicId: z.string(),
+  evidenceJobId: z.string().nullable(),
+  evidenceSubmissionId: z.string().nullable(),
 });
 
 /**
@@ -195,7 +226,7 @@ export const ReceiptCardViewSchema = z.strictObject({
   })),
 });
 
-export const JobCardViewSchema = z.discriminatedUnion('kind', [SubmissionCardViewSchema, ReviewCardViewSchema, DeliveryCardViewSchema, EscalationCardViewSchema, ReceiptCardViewSchema, RetroCardViewSchema, SkillCheckCardViewSchema]);
+export const JobCardViewSchema = z.discriminatedUnion('kind', [SubmissionCardViewSchema, ReviewCardViewSchema, DeliveryCardViewSchema, EscalationCardViewSchema, ReceiptCardViewSchema, RetroCardViewSchema, SkillCheckCardViewSchema, DeliveryNoteViewSchema]);
 
 /**
  * P74e（B2）：约定卡上的两栏。执行中的事重新确认约定时，新版本的卡片显示「不受影响，照常在做」「暂停，等你确认」两栏、

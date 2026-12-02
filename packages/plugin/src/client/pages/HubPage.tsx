@@ -110,6 +110,8 @@ export function HubPage(props: {
   const [inboxReturnThread, setInboxReturnThread] = useState<string | null>(null)
   /** P72g B2：从待你处理的约定条目点「查看对话」进总管私聊时，要滚到的那份约定；用过一次就由 ThreadPane 消费，换线程时清掉。 */
   const [focusAgreementId, setFocusAgreementId] = useState<string | null>(null)
+  // 总管私聊交付汇报上点「看交付卡」：要打开的主题和要定位的那件事。
+  const [focusDelivery, setFocusDelivery] = useState<{ topicId: string; jobId: string } | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   /** 试跑提示归属的机器人：它的线程里出现第一条回复后自动消失（D04 3c-3）。 */
   const [noticeAutoClearBot, setNoticeAutoClearBot] = useState<string | null>(null)
@@ -398,6 +400,7 @@ export function HubPage(props: {
     onUndoMemory: note => runMemoryCommand(undoCommandOf(note), { memoryId: note.memoryId }),
     // P75k：约定卡已定事项的出处点开记忆页并定位到那一条。
     onOpenMemory: memoryId => hub.requestMemory(memoryId),
+    onOpenDeliveryCard: (topicId, jobId) => { setFocusDelivery({ topicId, jobId }); hub.setView('main'); hub.selectThread(topicId) },
     onPick: async (card, option, note) => {
       setBusyInboxId(card.inboxId)
       try {
@@ -832,6 +835,7 @@ export function HubPage(props: {
               onExpandRight={() => setRightOpen(true)}
               onEditStaff={() => { if (selectedBot !== null) openEditStaff(selectedBot.id) }}
               focusAgreementId={inboxReturnThread === selectedThread ? focusAgreementId : null}
+              focusDeliveryJobId={focusDelivery !== null && focusDelivery.topicId === selectedThread ? focusDelivery.jobId : null}
               fromInbox={inboxReturnThread === selectedThread}
               onBackToInbox={() => openInbox()}
               topic={topicInfo}

@@ -25,13 +25,11 @@ describe('样例一致性（P74i）', () => {
   })
 
   it('交付卡条目与样例约定的「怎样算做完」逐字相同；交回、核对、交付共用同一份清单口径', () => {
-    // 待你验收与已完成：全部六条逐条列出。
+    // 待你验收与已完成：交到主人手里的都已核对通过，不再逐条列出（只讲结果，不报「符合」）。
     for (const card of [sampleDeliveryAwaitingCard, sampleDeliveryDoneCard]) {
-      for (const item of sampleEvidenceItems(card)) {
-        expect(item.text).toBe(SAMPLE_DONE_WHEN[item.no - 1])
-      }
-      expect(sampleEvidenceItems(card)).toHaveLength(6)
+      expect(sampleEvidenceItems(card)).toHaveLength(0)
     }
+    void SAMPLE_DONE_WHEN
     // 未通过：只列被指出的条目（第 4 条，结论小章「你判不符」）。
     const returned = sampleEvidenceItems(sampleDeliveryReturnedCard)
     expect(returned.map(item => item.no)).toEqual([4])

@@ -18,7 +18,7 @@ import { receiptCostValue } from '../job/usage-text.js';
 import { reviewsOf } from '../job/store.js';
 import { localParts } from '../util/time.js';
 import { evidenceView } from './job-card-views.js';
-import type { DeliveryCardView, EvidenceItemView, ReceiptCardView } from './types.js';
+import type { DeliveryCardView, DeliveryNoteView, EvidenceItemView, ReceiptCardView } from './types.js';
 
 /** P74r8：交付卡的结构化状态，取值见 job-view-schemas.ts 的 DeliveryCardPhaseSchema。 */
 type DeliveryCardPhase = DeliveryCardView['phase'];
@@ -30,6 +30,9 @@ function stampText(at: number, timezone: string): string {
   const p = localParts(at, timezone);
   return `${p.month}月${p.day}日 ${pad(p.hour)}:${pad(p.minute)}`;
 }
+
+/** 主人不满意时怎么说（验收条目和交付卡共用）。 */
+export const OWNER_OBJECT_HINT = '哪里不满意，在对话里写出来，能对上约定的第几条更好。';
 
 /** 交付卡标题。 */
 export function deliveryCardTitle(agreementTitle: string, versionNo: number): string {
@@ -65,7 +68,33 @@ export interface DeliveryCardInput {
    * 所以只有最新的一次交付的卡才给预览（返工后旧的那张「未通过」的卡不给）。省略按 true 处理（只有一次交付时照旧）。
    */
   isLatestDelivery?: boolean;
+  /** 核对人的名字（判「符合」的人）；没有记录时按「总管」写。可省略。 */
+  reviewerName?: string | null;
   timezone: string;
+}
+
+/** 交付的文件：各条证据里的文件和截图，按出现顺序去重（同一路径只列一次）。测试、链接是核对用的，不列。 */
+export function deliveryFilesOf(items: ReadonlyArray<Pick<EvidenceItemView, 'evidence'>>): EvidenceItemView['evidence'] {
+  const seen = new Set<string>();
+  const files: EvidenceItemView['evidence'] = [];
+  for (const item of items) {
+    for (const evidence of item.evidence) {
+      if (evidence.kind !== 'file' && evidence.kind !== 'image') continue;
+      const key = `${evidence.kind}:${evidence.path ?? evidence.label}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      files.push(evidence);
+    }
+  }
+  return files;
+}
+
+/** 序号列表：「1、2、3」。 */
+const nosText = (nos: number[]): string => nos.join('、');
+
+/** 摘要用的文件：第一个 md、txt 文件。 */
+export function summaryFileOf(files: EvidenceItemView['evidence']): string | null {
+  return files.find(file => file.kind === 'file' && file.path !== null && /\.(md|markdown|txt)$/i.test(file.path))?.id ?? null;
 }
 
 /** 同一条目在某次核对里的结论（按原文找）。 */
@@ -98,7 +127,7 @@ export function buildDeliveryCard(input: DeliveryCardInput): DeliveryCardView {
   const returned = input.ownerReturn;
 
   // 每一条的结论：交付时核对的看按时交付，其余取本阶段最后一次非沿用的核对结论。
-  const items: EvidenceItemView[] = [...(last?.items ?? [])].sort((a, b) => a.no - b.no).map(lastRow => {
+  const full: EvidenceItemView[] = [...(last?.items ?? [])].sort((a, b) => a.no - b.no).map(lastRow => {
     const text = texts.get(lastRow.no) ?? '';
     const own = lastSubmission?.items.find(item => item.no === lastRow.no);
     const evidence = (own?.evidence ?? []).map(evidenceView);
@@ -115,10 +144,15 @@ export function buildDeliveryCard(input: DeliveryCardInput): DeliveryCardView {
       const ok = input.checks.find(check => check.no === lastRow.no)?.ok ?? true;
       return { no: lastRow.no, text, evidence, fixTo: null, history,
         verdict: ok ? { label: '符合', tone: 'ok' } : { label: '不符', tone: 'bad' },
-        note: ok ? `${input.deliveredAt === null ? '' : `${stampText(input.deliveredAt, input.timezone)} 交付。`}总管核对。` : '已过交付时间' };
+        note: ok ? `${input.deliveredAt === null ? '' : `${stampText(input.deliveredAt, input.timezone)} 交付，`}在约定时间内。` : '已过交付时间' };
     }
     return { no: lastRow.no, text, evidence, fixTo: null, history, note: row.note, verdict: { label: '符合', tone: 'ok' } };
   });
+  // 交到主人手里的都已核对通过（不符的退回返工，三轮不过停下来问主人），逐条写「符合」是多余的：
+  // 卡上只讲做出了什么（交付的文件、摘要），条目只留已过交付时间的那几条。文件大小、复查说明、第几轮改好只留在核对卡里。
+  const files = deliveryFilesOf(full);
+  const items: EvidenceItemView[] = full.filter(item => item.verdict.tone === 'bad')
+    .map(item => ({ ...item, evidence: [], history: null }));
 
   const sameStage = input.stage === input.currentStage;
   const revision = input.revision ?? 0;
@@ -139,24 +173,39 @@ export function buildDeliveryCard(input: DeliveryCardInput): DeliveryCardView {
   else { phase = 'void'; stateText = '已失效：约定已更新'; }
 
   const shown: EvidenceItemView[] = returned === null ? items : returned.items.map(flag => {
-    const base = items.find(item => item.no === flag.no);
-    return { no: flag.no, text: base?.text ?? flag.text, evidence: base?.evidence ?? [], history: null,
+    const base = full.find(item => item.no === flag.no);
+    return { no: flag.no, text: base?.text ?? flag.text, evidence: [], history: null,
       verdict: { label: '你判不符', tone: 'bad' }, note: flag.problem, fixTo: flag.fixTo };
   });
   const waitingForOwner = input.jobState === 'awaiting_owner' && isCurrent && returned === null;
   const accept = waitingForOwner && input.pendingVersionNo === null;
-  return {
+  const card: DeliveryCardView = {
     kind: 'delivery', head: '交付', title: deliveryCardTitle(input.agreementTitle, input.versionNo), stateText, phase, items: shown,
     returnedHint: returned === null ? null : `其余 ${Math.max(0, total - returned.items.length)} 条：你未提出问题，保持通过。`,
-    doneHint: input.jobState === 'done' && isCurrent && returned === null ? `${total} 条全部符合，你已验收。` : null,
+    doneHint: input.jobState === 'done' && isCurrent && returned === null ? '你已验收。' : null,
     // 已失效的卡不给预览（P74r8）：失效的卡只读，界面不应露出「在你的电脑上打开预览」；已完成的卡预览保留。
     // P74r13：只有这件事最新的一次交付的卡给预览：旧卡（例如返工后「未通过」的那张）点开的是现在的产物，不是那一次交付时的样子。
     actions: { accept, preview: input.hasPreview && phase !== 'void' && (input.isLatestDelivery ?? true),
-      hint: accept ? '哪条不符合，直接写序号和问题。'
+      hint: accept ? OWNER_OBJECT_HINT
         : waitingForOwner && input.pendingVersionNo !== null ? `约定第 ${input.pendingVersionNo} 版在等你确认，确认后再验收。` : null },
     jobId: input.jobId, stage: input.stage, revision,
     evidenceJobId: input.jobId, evidenceSubmissionId: lastSubmission?.id ?? null,
+    files, summaryFileId: summaryFileOf(files),
   };
+  return { ...card, sentence: deliveryNoteSentence(card, input.agreementTitle, input.reviewerName ?? null) };
+}
+
+/** 交付卡和总管私聊交付汇报里的那句话（按交付卡的状态）。只讲结果，不逐条报「符合」。 */
+export function deliveryNoteSentence(card: Pick<DeliveryCardView, 'phase' | 'stateText' | 'items' | 'actions'>, title: string, _reviewerName: string | null): string {
+  const late = card.items.filter(item => item.verdict.tone === 'bad').map(item => item.no);
+  switch (card.phase) {
+    case 'awaiting':
+      return late.length === 0 ? `${title}做完了，等你验收。` : `${title}做完了，等你验收。第 ${nosText(late)} 条过了约定的交付时间。`;
+    case 'waiting_agreement': return `${title}做完了。${card.actions.hint ?? '约定有新版本在等你确认，确认后再验收。'}`;
+    case 'accepted': return `${title}你已验收。`;
+    case 'returned': return `${title}你指出了不符的地方，已退回返工。`;
+    default: return `${title}这次交付${card.stateText.replace(/^已失效：/, '已失效，')}。`;
+  }
 }
 
 /** 回执卡（纯函数）。 */
@@ -196,7 +245,35 @@ export function deliveryCardView(ctx: HubContext, refId: string): DeliveryCardVi
     pendingVersionNo: pending, hasPreview: latest?.preview !== null && latest?.preview !== undefined, timezone: ctx.settings.timezone,
     // 这件事最近一次交付记录的阶段和修订号与这张卡一致，才是最新的一次交付；没有交付记录（旧数据）按最新处理。
     isLatestDelivery: job.delivery == null || (job.delivery.stage === parsed.stage && (job.delivery.rev ?? 0) === parsed.revision),
+    reviewerName: reviewerNameOf(ctx, job, reviews),
   });
+}
+
+/** 判「符合」的人：本阶段最后一次不是中心重排的核对的核对人；取不到按这件事的核对人，再取不到为 null（总管自己核对）。 */
+function reviewerNameOf(ctx: HubContext, job: Job, reviews: JobReview[]): string | null {
+  const last = [...reviews].reverse().find(row => row.byCenter !== true) ?? reviews[reviews.length - 1];
+  const id = last?.reviewerId ?? job.reviewerId;
+  if (id === null || id === undefined || id === job.chiefId) return null;
+  return ctx.store.table('bots').get(id)?.name ?? null;
+}
+
+/** 总管私聊交付汇报的 refId：deliverynote:<jobId>#<阶段>，重新交付的带修订号（与交付卡一一对应）。 */
+export function deliveryNoteRefId(jobId: string, stage: number, rev = 0): string {
+  return rev > 0 ? `deliverynote:${jobId}#${stage}~${rev}` : `deliverynote:${jobId}#${stage}`;
+}
+
+/** 按 refId 取总管私聊的交付汇报；找不到记录返回 null（界面退回显示文字）。 */
+export function deliveryNoteView(ctx: HubContext, refId: string): DeliveryNoteView | null {
+  const card = deliveryCardView(ctx, `delivery:${refId.slice('deliverynote:'.length)}`);
+  if (card === null) return null;
+  const job = ctx.store.table('jobs').get(card.jobId);
+  if (job === null) return null;
+  const title = ctx.store.table('agreements').get(job.agreementId)?.title ?? '这件事';
+  return {
+    kind: 'delivery_note', title, sentence: card.sentence ?? deliveryNoteSentence(card, title, null), phase: card.phase,
+    files: card.files ?? [], summaryFileId: card.summaryFileId ?? null, accept: card.actions.accept, jobId: card.jobId, stage: card.stage, revision: card.revision ?? 0,
+    topicId: job.topicId, evidenceJobId: card.evidenceJobId, evidenceSubmissionId: card.evidenceSubmissionId,
+  };
 }
 
 /** 按 refId（receipt:<jobId>）取回执视图。 */

@@ -57,6 +57,8 @@ export interface CardActions {
   onUndoMemory?: UndoMemory
   /** P75k：约定卡已定事项的出处（带 memoryId 时是按钮）：打开记忆页并定位到那一条。没有接线时出处仍是文字。 */
   onOpenMemory?: (memoryId: string) => void
+  /** 总管私聊交付汇报上的「看交付卡」：打开这件事的主题并定位到交付卡。没有接线时不显示这个按钮。 */
+  onOpenDeliveryCard?: (topicId: string, jobId: string) => void
 }
 
 export function InboxCard(props: {

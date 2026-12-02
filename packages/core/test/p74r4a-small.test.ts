@@ -163,9 +163,9 @@ describe('第 8 条：答复回合上限、「停住了」带上是哪一条', (
 });
 
 describe('第 9 条：两处文字', () => {
-  it('验收条目的正文：有已过交付时间的条目时不写「全部符合」，与主题里那句一致；没有逾期时照旧', async () => {
+  it('验收条目的正文：不报几条符合；有已过交付时间的条目时写出是哪一条，与交付卡一致', async () => {
     const onTime = await delivered();
-    expect(openItems(onTime.fix, onTime.job.id)[0]!.body).toBe('3 条「怎样算做完」全部符合，已逐条核对。哪条不符合，在对话里写序号和问题。');
+    expect(openItems(onTime.fix, onTime.job.id)[0]!.body).toBe('做完了，等你验收。哪里不满意，在对话里写出来，能对上约定的第几条更好。');
     // 派活时交付时间不能早于现在：派活之后把交付时间改到过去，再交回、核对通过。
     const s = await started();
     s.fix.ctx.store.table('jobs').patch(s.job.id, { dueAt: s.fix.ctx.clock.now() - 60 * MINUTE });
@@ -175,9 +175,9 @@ describe('第 9 条：两处文字', () => {
     expect(await callTool(s.fix, bot(s.fix, s.fix.reviewer.id), 'hub_job_work', { mode: 'review', jobId: seen.jobId, items: PASS_ITEMS })).toMatchObject({ ok: true });
     const late = { fix: s.fix, job: theJob(s.fix) };
     const body = openItems(late.fix, late.job.id)[0]!.body;
-    expect(body).toBe('2 条符合，第 1 条已过交付时间。哪条不符合，在对话里写序号和问题。');
+    expect(body).toBe('做完了，第 1 条过了约定的交付时间。哪里不满意，在对话里写出来，能对上约定的第几条更好。');
     expect(body).not.toContain('全部符合');
-    expect(threadOf(late.fix.ctx, late.job.topicId).some(row => row.text.includes('2 条全部符合，第 1 条已过交付时间'))).toBe(true);
+    expect(late.fix.hub.api.thread(late.job.topicId).messages.find(row => row.jobCard?.kind === 'delivery')?.jobCard).toMatchObject({ sentence: expect.stringContaining('第 1 条过了约定的交付时间') });
   });
 
   it('执行者在发布环节提交发布审批之外的第二张审批：总管那句写「在准备发布」，不写「在做」；这件事没完成时仍写「在做」', async () => {

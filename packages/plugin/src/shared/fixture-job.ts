@@ -1787,7 +1787,7 @@ export const SAMPLE_SHOT_REF = { jobId: SAMPLE_JOB_ID, submissionId: SAMPLE_SUBM
 export function sampleEvidenceItems(card: JobCardView): EvidenceItemView[] {
   // 只有白名单内且带清单的种类返回条目；复盘卡等其余种类（P75k 才画）一律返回空。
   if (!isDrawableJobCard(card)) return []
-  if (card.kind === 'escalation' || card.kind === 'receipt' || card.kind === 'retro' || card.kind === 'skill_check') return []
+  if (card.kind === 'escalation' || card.kind === 'receipt' || card.kind === 'retro' || card.kind === 'skill_check' || card.kind === 'delivery_note') return []
   return card.items
 }
 
