@@ -45,6 +45,10 @@ export const executorLaunchLine = (how: string): string =>
 export const reviewerLaunchLine = (how: string): string =>
   `这件事验收之后才对外发布（${how}）。核对时确认执行者没有提前做这一步；已经提前做了，判不符，并写明要撤回。`;
 /** P74r18a：自测的做法（逐字，任何事都写在执行者的唤醒包里）。 */
+/** 2026-12-01：「怎样算做完」是核对清单，不是成品提纲（成品照抄条目做小标题、在正文里自证，是 AI 味的主要来源）。 */
+export const DELIVERABLE_STYLE_LINE = '成品按身份文件「怎么写东西」写：上面「怎样算做完」是核对用的清单，不是提纲，不要把条目原话写成标题，也不要在成品里证明做到了哪一条；证明写进交回的 evidence。';
+/** 2026-12-01：核对时顺带挑套话，只提建议、不算不符；note 是给主人看的话。 */
+export const REVIEW_STYLE_LINE = '核对说明（note）主人会在交付卡上看到：一两句话说你看了什么、结论是什么，不堆括号里的数字。成品里有套话（身份文件「怎么写东西」列的那些）的，在 note 里提一句「建议改：……」，不算不符，不打回。';
 export const SELF_TEST_LINE = '自测用命令行检查文件内容和脚本输出。不要在主人的电脑上打开浏览器或别的应用，不要启动常驻的本地服务：这些动作要主人批准，会打断他。';
 
 /** 这次唤醒的证据对应的事件（感知的 location 就是事件 id）。 */
@@ -198,6 +202,7 @@ function executorBody(ctx: HubContext, job: Job, entry: QueueEntry, title: strin
   const launchHow = agreement === null ? null : launchOf(lockedVersionOf(agreement).content)?.how ?? null;
   if (launchHow !== null) after.push(executorLaunchLine(launchHow));
   after.push(SELF_TEST_LINE);
+  after.push(DELIVERABLE_STYLE_LINE);
   after.push(`交回：调用 hub_job_work，mode 写 submit，jobId 写 ${job.id}，changeNote 写这一轮怎么做的、改了什么；items 逐条写 no、selfCheck（met 符合、not_met 不符、at_delivery 交付时核对）和 evidence；selfCheck 写 met 的条目至少附 1 项、至多附 4 项 evidence，not_met 的条目要另写 note 说明哪里没做到，at_delivery 的条目不附 evidence。evidence 的每一项都要写 kind 和 summary：summary 是一句话说明这项证据证明了什么，不超过 120 字；kind 写 file（文件）、image（截图）、test（测试结果）或 link（链接）；file 和 image 另写 path（主题文件夹里的相对路径，例如 证据/手机.png）；link 另写 url（http:// 或 https:// 开头）；test 的 summary 写测试做了什么、结果如何，可以另加 command（核对人复跑用的命令）；deliverables 写 交付/ 下的文件；能打开预览的写 preview（交付/ 下的 html，或本机地址，http 或 https，主机只能是 localhost、127.0.0.1、[::1]）。`);
   // P74r6（第 12 条）：放文件和交回两个工具的路径写法不同，给一个例子，免得写混（逐字）。
   after.push(`例：放文件时 to 写 ${job.folder}/${F.delivery}/index.html；交回时 deliverables、preview 和证据的 path 都从这件事的文件夹算起，写 ${F.delivery}/index.html。`);
@@ -275,6 +280,7 @@ function reviewerBody(ctx: HubContext, job: Job, entry: QueueEntry, title: strin
     tail.push(`产出物：${submission.deliverables.length === 0 ? '无' : submission.deliverables.map(path => abs(path)).join('、')}${preview}`);
   }
   tail.push('核对规则：只核对是否符合约定、是否正确；配色、字体、文案语气不在核对范围。能复查的自己复查一次（打开页面、复跑命令），在 note 里写明。不符的条目必须写 note（问题是什么）和 fixTo（改到什么程度算过，写成一句可以验证的话）。沿用上一轮结论的条目可以不写结论；抽查了哪几条写进 spotChecked，沿用的理由写进 carriedNote。');
+  tail.push(REVIEW_STYLE_LINE);
   tail.push(`提交结论：调用 hub_job_work，mode 写 review，jobId 写 ${job.id}，items 逐条写 no、verdict（met、unmet 或 at_delivery）、note、fixTo。`);
   // P74f-2：主人选了办法之后回到核对：只需要给记下的那几条结论，其余条目本阶段前面已经通过，不用再写。
   if (job.recheckNos !== undefined && job.recheckNos.length > 0) {

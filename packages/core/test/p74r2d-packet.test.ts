@@ -168,6 +168,7 @@ describe('3 没有压缩时的输出', () => {
         `证据 ev${no}2：测试 第${no}条的证据2${'证'.repeat(14)}；复跑命令：pnpm test ${'a'.repeat(10)}；中心检查：中心不执行命令，由核对人复跑`);
     }
     lines.push(`产出物：${jobDir}/交付/报价页.html`, ...REVIEWER_TAIL.slice(0, 1),
+      '核对说明（note）主人会在交付卡上看到：一两句话说你看了什么、结论是什么，不堆括号里的数字。成品里有套话（身份文件「怎么写东西」列的那些）的，在 note 里提一句「建议改：……」，不算不符，不打回。',
       `提交结论：调用 hub_job_work，mode 写 review，jobId 写 ${job.id}，items 逐条写 no、verdict（met、unmet 或 at_delivery）、note、fixTo。`, REVIEWER_TAIL[1]!);
     expect(result.text).toBe(lines.join('\n'));
   });

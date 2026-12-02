@@ -311,7 +311,7 @@ describe('11、15 总管守则和工具说明', () => {
   it('守则规则 6 之二：括号后补了句号，一句话读得通', async () => {
     const fix = await jobFix();
     const packet = await lockedAndAwake(fix);
-    expect(packet).toContain('某某没有岗位名称就不写括号。理由只写角色对应和手上空不空。');
+    expect(packet).toContain('不写「理由：」「已确认成功」「其他不变」这类话；人选的理由主人问了再说。');
     expect(packet).not.toContain('就不写括号理由只写');
   });
 
